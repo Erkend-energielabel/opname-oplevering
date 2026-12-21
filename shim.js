@@ -25,7 +25,8 @@
       limit: function(n){ q = q.limit(n); return c; },
       where: function(f, op, v){ q = q.where(f, op, v); return c; },
       doc: function(id){ return docApi(name + '/' + id); },
-      get: async function(){ try{ var s = await q.get(); return { docs: s.docs.map(snapOf) }; }catch(e){ throw err(e); } }
+      get: async function(){ try{ var s = await q.get(); return { docs: s.docs.map(snapOf) }; }catch(e){ throw err(e); } },
+      onSnapshot: function(ok, fout){ return q.onSnapshot(function(s){ ok({ docs: s.docs.map(snapOf) }); }, function(e){ if (fout) fout(err(e)); }); }
     }; return c; };
     return { doc: docApi, collection: coll };
   }
