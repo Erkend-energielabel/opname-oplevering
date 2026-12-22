@@ -1200,7 +1200,7 @@ let listCache=[], filt=''; const sel=new Set();
 const FGRP_KEY='dlb-oo-fgrp-dicht'; const fgDicht=new Set((()=>{ try{ return JSON.parse(localStorage.getItem(FGRP_KEY)||'[]'); }catch(e){ return []; } })());
 function fgKey(m){ return String(m.projectnummer||'')+'|'+String(m.projectnaam||''); }
 function fgNaam(m){ return [m.projectnummer,m.projectnaam].filter(Boolean).join(' · ')||'Zonder project'; }
-function vulStat(m){ const L=m.vragenlijst; if(!L||!Array.isArray(L.secties)) return {n:0,t:0,ok:false}; const all=L.secties.flatMap(s=>s.vragen||[]); const a=m.antwoorden||{}; const n=all.filter(q=>filled(a[vKey(q)])).length; return {n,t:all.length,ok:all.length>0&&n===all.length}; }
+function vulStat(m){ const L=m.vragenlijst; if(!L||!Array.isArray(L.secties)) return {n:0,t:0,ok:false}; const all=L.secties.flatMap(s=>s.vragen||[]); const a=m.antwoorden||{}; const n=all.filter(q=>filled(a[(L.id||'')+':'+q.id])).length; return {n,t:all.length,ok:all.length>0&&n===all.length}; }
 function vulTxt(m){ const v=vulStat(m), f=m.photoCount||0; return `<div class="vulg${v.ok?' ok':''}" style="font-size:13px;color:${v.ok?'var(--ok)':'var(--muted)'};margin-top:2px">${v.t?(v.ok?'✓ Volledig ingevuld':v.n+' van '+v.t+' vragen ingevuld'):'Geen vragenlijst'} · 📷 ${f} foto${f===1?'':"'s"}</div>`; }
 function visFormIds(){ const q=String($('#zoek').value||'').trim().toLowerCase(), pk=$('#fProj')?$('#fProj').value:''; return listCache.filter(m=>(!filt||(m.soort||'opname')===filt)&&(!pk||fgKey(m)===pk)&&(!q||[adrOf(m),m.projectnummer,m.projectnaam,m.opdrachtgever,m.postcode,m.plaats,m.bewoner].join(' ').toLowerCase().includes(q))).map(m=>m._id); }
 function renderList(){
