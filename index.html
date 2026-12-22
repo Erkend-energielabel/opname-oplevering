@@ -713,10 +713,11 @@ body:not(.mod-buiten):not(.paneel-pr) #sgBox{display:none!important}
         <button type="button" data-f="opname" aria-pressed="false">Opname</button>
         <button type="button" data-f="oplevering" aria-pressed="false">Oplevering</button>
       </div>
+      <button class="btn primary" type="button" id="btnZipAlles" style="justify-content:center">⬇ Alle formulieren downloaden (ZIP)</button>
     </div>
     <div class="bulk"><label class="selall"><input type="checkbox" id="selAll"> Alles selecteren</label><button class="btn ghost" type="button" id="btnDelSel" disabled aria-label="Geselecteerde formulieren verwijderen" title="Verwijder selectie">🗑</button>
       <div class="bulkbtns"><button class="btn" type="button" id="btnXls" disabled>Overzicht (Excel)</button>
-      <button class="btn" type="button" id="btnZipAlles">⬇ Alle formulieren (ZIP)</button><button class="btn primary" type="button" id="btnZip" disabled>Download selectie (ZIP)</button></div></div>
+      <button class="btn primary" type="button" id="btnZip" disabled>Download selectie (ZIP)</button></div></div>
     <ul class="saved" id="savedList"><li class="empty">Laden…</li></ul>
   </div>
 
@@ -1183,7 +1184,7 @@ async function save(opts){ const auto=!!(opts&&opts.auto===true);
     fotoSig.set(fk,fsN); S._photoCount=photos.length; S.updatedAt=main.updatedAt; S.klaarOp=main.klaarOp; dirty=(chg!==c0); autoStop=false; updateStatus(); rememberGen(); try{ alLoadForms(); }catch(_){}
     if(!auto) say('Opgeslagen om '+new Date().toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})+'.'); else autoNote();
     if(MODE==='buiten'){ try{ const L=alList.find(x=>x.id===alCur); const a=L&&(L.adressen||[]).find(x=>alKey(x)===alKey(S)); if(a&&!(a.rondes&&a.rondes[bRonde])){ const prev=a.rondes?Object.assign({},a.rondes):null; a.rondes=Object.assign({},a.rondes||{}); a.rondes[bRonde]={t:Date.now(),door:(USER&&USER.naam)||''}; if(!(await alSaveList(L))){ if(prev) a.rondes=prev; else delete a.rondes; } bAdrRender(); } }catch(_){} }
-    if(MODE==='buiten'&&!auto){ setTimeout(async()=>{ if(dirty){ try{ await save({auto:true}); }catch(_){} } if(dirty) return; startNew(null); wonFill(); stapUpdate(); window.scrollTo({top:0}); },900); }
+    if(MODE==='buiten'&&!auto&&!(opts&&opts.blijf)){ const sid=S.id; setTimeout(async()=>{ if(S.id!==sid) return; if(dirty){ try{ await save({auto:true}); }catch(_){} } if(dirty||S.id!==sid) return; startNew(null); wonFill(); stapUpdate(); window.scrollTo({top:0}); },900); }
     if(!dirty) conceptDel();
     if(!$('#drawer').hidden) loadList();
     if(mcp&&(S.fotoOd||[]).filter(Boolean).length<(S.photos||[]).length) setTimeout(()=>odUpload(true),400);
@@ -1219,7 +1220,7 @@ function renderList(){
   ul.innerHTML=gs.map(([k,g])=>{ g.items.sort((a,b)=>adrOf(a).localeCompare(adrOf(b),'nl',{numeric:true}));
     const ol=g.items.filter(m=>m.soort==='oplevering').length, op=g.items.length-ol; const dicht=!open1&&fgDicht.has(k);
     return `<li class="fgrp${dicht?' dicht':''}" data-fg="${esc(k)}"><button type="button" class="fgkop" data-fgtog="${esc(k)}" aria-expanded="${!dicht}"><b>${esc(g.naam)}</b><span>${g.items.length} formulier${g.items.length===1?'':'en'} · ${op} opname · ${ol} oplevering</span><i class="fgchev">${dicht?'▸':'▾'}</i></button><button class="btn ghost" type="button" data-fzip="${esc(k)}">⬇ Alles (ZIP)</button><button class="btn ghost" type="button" data-fxls="${esc(k)}">📊 Excel</button></li>`+
-      (dicht?'':g.items.map(m=>`<li class="frow"><div class="t" data-open="${m._id}" data-rad="1" title="Formulier openen" style="cursor:pointer;padding:8px 0"><b style="text-decoration:underline;text-underline-offset:3px">${esc(adrOf(m)||'(geen adres)')}<span class="tag ${m.soort==='oplevering'?'ol':'op'}">${LABEL[m.soort]||'Opname'}</span></b>${vulTxt(m)}</div><button class="btn" type="button" data-open="${m._id}" data-rad="1">Openen</button><button class="btn" type="button" data-kopie="${m._id}" title="Maak een nieuw formulier met dezelfde gegevens">⧉ Kopiëren</button><button class="btn" type="button" data-fpdf="${m._id}">⬇ PDF</button><span><button class="aldel" type="button" data-ask="${m._id}" aria-label="Formulier ${esc(adrOf(m))} verwijderen" title="Formulier verwijderen">🗑</button></span></li>`).join('')); }).join('');
+      (dicht?'':g.items.map(m=>`<li class="frow"><div class="t" data-open="${m._id}" data-rad="1" title="Formulier openen" style="cursor:pointer;padding:8px 0"><b style="text-decoration:underline;text-underline-offset:3px">${esc(adrOf(m)||'(geen adres)')}<span class="tag ${m.soort==='oplevering'?'ol':'op'}">${LABEL[m.soort]||'Opname'}</span></b>${vulTxt(m)}</div><button class="btn" type="button" data-open="${m._id}" data-rad="1">Openen</button><button class="btn" type="button" data-fpdf="${m._id}">⬇ PDF</button><span><button class="aldel" type="button" data-ask="${m._id}" aria-label="Formulier ${esc(adrOf(m))} verwijderen" title="Formulier verwijderen">🗑</button></span></li>`).join('')); }).join('');
   syncSel();
 }
 $('#fProj').addEventListener('change',renderList);
@@ -1426,8 +1427,9 @@ function wzShow(i){ if(dirty) autoSaveSoon(50); wzI=Math.max(0,Math.min(WZ.lengt
 $('#wzPrev').addEventListener('click',()=>{ wzShow(wzI-1); window.scrollTo({top:0}); });
 $('#wzNext').addEventListener('click',async()=>{ if(wzI<WZ.length-1){ wzShow(wzI+1); window.scrollTo({top:0}); return; }
   const b=$('#btnSave'); if(!(b&&!b.disabled)){ say('Klaar. Sla het formulier op via Opslaan bovenaan.'); return; }
-  await save(); if(dirty) return;
+  await save({blijf:true}); if(dirty&&MODE==='buiten') await save({auto:true}); if(dirty) return;
   { const L=alList.find(x=>x.id===alCur); const a=L&&(L.adressen||[]).find(x=>alKey(x)===alKey(S)); if(a&&!a.klaar){ a.klaar=Date.now(); a.klaarDoor=(USER&&USER.naam)||''; if(await alSaveList(L)){ alRenderList(); alFillSel(); } else delete a.klaar; } }
+  if(MODE==='buiten'){ const klaarAdr=adrOf(S); startNew(null); ['#adrDrawer','#drawer','#usrDrawer','#fbDrawer','#prDrawer'].forEach(x=>$(x).hidden=true); wonFill(); stapUpdate(); window.scrollTo({top:0}); say(klaarAdr+' is klaar en opgeslagen. Kies de volgende woning.'); return; }
   startNew(genSource()||null); wzShow(0); stapUpdate(); wonFill();
   $('#adrDrawer').hidden=false; $('#btnAdr').setAttribute('aria-expanded','true'); window.scrollTo({top:0});
   say('Opgeslagen. Kies hieronder de volgende woning.'); });
@@ -2308,14 +2310,6 @@ $('#savedList').addEventListener('click',async e=>{ const x=e.target.closest('[d
     if(a){ if(!window.ExcelJS) await loadExcelJS(); const blob=await projectXlsx(a); const fn=('Projectrapport '+[a.projectnummer,a.naam].filter(Boolean).join(' ')+' '+today()).replace(/[\\/:*?"<>|]/g,'').replace(/\s+/g,' ').trim()+'.xlsx'; await downloads.save({filename:fn,data:blob}); say('Projectrapport klaar: '+fn); }
     else { if(!window.XLSX){ say('Excel-module niet geladen. Herlaad de pagina.'); return; } await downloads.save({filename:('Overzicht '+fgNaam(forms[0])+' '+stamp()).replace(/[\\/:*?"<>|]/g,'')+'.xlsx',data:overzichtXlsx(forms)}); say('Excel met '+forms.length+' '+(forms.length===1?'regel':'regels')+' klaar.'); }
   }catch(err){ hint('Excel maken mislukt ('+(err.code||err.message)+').'); } finally{ x.disabled=false; } });
-$('#savedList').addEventListener('click',async e=>{ const kb=e.target.closest('[data-kopie]'); if(!kb) return; e.stopPropagation();
-  if(dirty&&hasContent()&&!(await vraagJa('Er staat nog een formulier open met wijzigingen die niet zijn opgeslagen. Weggooien en de kopie maken?','Weggooien en kopiëren'))) return;
-  say('Kopie maken…'); try{ const X=await loadForm(kb.dataset.kopie); if(!X){ say('Dit formulier bestaat niet meer.'); loadList(); return; }
-    const c=JSON.parse(JSON.stringify(X)); delete c.updatedAt; delete c.klaarOp; delete c.door; delete c.photoCount; delete c._photoCount; delete c.fotoOd; delete c.fotoOms;
-    S=Object.assign(blank(c.soort||'opname'), c, {id:uid(), photos:(X.photos||[]).slice(), _photoCount:0, fotoOms:(X.fotoOms||[]).slice(), fotoOd:[]});
-    fotoSig.delete(S.id); dirty=false; fillFields(); closeList(); kTab(''); wzShow(0); stapUpdate(); wonFill(); window.scrollTo({top:0});
-    touch(); say('Kopie van '+(adrOf(X)||'dit formulier')+' gemaakt. Pas project en gegevens aan; het wordt automatisch als nieuw formulier opgeslagen.');
-  }catch(err){ say('Kopiëren mislukt ('+(err.code||err.message)+').'); } });
 $('#savedList').addEventListener('click',async e=>{ const p=e.target.closest('[data-fpdf]'), z=e.target.closest('[data-fzip]'); if(!p&&!z) return; e.stopPropagation();
   if(!downloads){ hint('Downloaden is in deze weergave niet beschikbaar.'); return; }
   if(p){ p.disabled=true; try{ say('PDF maken…'); const X=await loadForm(p.dataset.fpdf); if(!X){ hint('Formulier niet gevonden.'); return; } const {blob,fname}=await buildPdf(X); await downloads.save({filename:fname,data:blob}); say('PDF klaar: '+fname); }catch(err){ hint('PDF maken mislukt.'); } finally{ p.disabled=false; } return; }
@@ -2329,7 +2323,7 @@ function fbMsg(t,c){ const m=$('#fbMsg'); if(!m) return; m.textContent=t||''; m.
 function fbGekoppeld(id){ return alList.filter(L=>L.vragenlijst&&L.vragenlijst.id===id).map(L=>L.naam); }
 function fbRender(){ const box=$('#fbBody'); if(!box) return;
   if(!fb){ box.innerHTML=`<div class="fbtop"><button class="btn primary" type="button" id="fbNew">＋ Nieuwe vragenlijst</button><button class="btn" type="button" id="fbRad">＋ Radiatorenlijst</button><label class="btn" id="fbUpLbl">⬆ Formulier inlezen (Word, PDF, foto)<input type="file" id="fbFile" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" style="display:none"></label></div><p class="vlmsg" id="fbMsg"></p>
-    <ul class="saved">${vlList.length?vlList.slice().sort((a,b)=>String(a.naam).localeCompare(String(b.naam),'nl')).map(t=>{ const g=fbGekoppeld(t.id); return `<li><div class="t"><b>${esc(t.naam)}</b><span>${t.aantal||vlCount(t.secties)} vragen${g.length?' · gekoppeld aan '+esc(g.join(', ')):''}</span></div><button class="btn" type="button" data-fbedit="${esc(t.id)}">Bewerken</button><button class="aldel" type="button" data-fbdel="${esc(t.id)}" aria-label="Vragenlijst verwijderen">🗑</button></li>`; }).join(''):'<li class="empty">Nog geen vragenlijsten. Maak er een of lees een formulier in.</li>'}</ul>`;
+    <ul class="saved">${vlList.length?vlList.slice().sort((a,b)=>String(a.naam).localeCompare(String(b.naam),'nl')).map(t=>{ const g=fbGekoppeld(t.id); return `<li><div class="t"><b>${esc(t.naam)}</b><span>${t.aantal||vlCount(t.secties)} vragen${g.length?' · gekoppeld aan '+esc(g.join(', ')):''}</span></div><button class="btn" type="button" data-fbedit="${esc(t.id)}">Bewerken</button><button class="btn" type="button" data-fbkopie="${esc(t.id)}">⧉ Kopiëren</button><button class="aldel" type="button" data-fbdel="${esc(t.id)}" aria-label="Vragenlijst verwijderen">🗑</button></li>`; }).join(''):'<li class="empty">Nog geen vragenlijsten. Maak er een of lees een formulier in.</li>'}</ul>`;
     return; }
   const projOpts='<option value="">— Niet aan een project koppelen —</option>'+alList.map(L=>`<option value="${esc(L.id)}"${fb.proj===L.id?' selected':''}>${L.projectnummer?esc(L.projectnummer)+' · ':''}${esc(L.naam)}</option>`).join('');
   box.innerHTML=`<div class="f"><label for="fbNaam">Naam vragenlijst</label><input id="fbNaam" value="${esc(fb.naam)}" placeholder="Bijv. Opname rookgasafvoer"></div>
@@ -2359,6 +2353,8 @@ $('#fbBody').addEventListener('click',async e=>{ const b=e.target.closest('butto
   if(b.id==='fbNew'){ fbEdit(null); setTimeout(()=>{ try{ $('#fbNaam').focus(); }catch(x){} },50); return; }
   if(b.id==='fbRad'){ fbEdit({naam:'Opname radiatoren',secties:[{titel:'Radiatoren',vragen:[{vraag:'Radiatoren',type:'ruimtes',eenheid:'',...RL_DEF}]}]}); const L=alList.find(x=>x.id===fb.proj); if(L&&L.vragenlijst){ fb.proj=''; fbRender(); } return; }
   if(d.fbedit){ const t=vlList.find(x=>x.id===d.fbedit); if(t) fbEdit(t); return; }
+  if(d.fbkopie){ const t=vlList.find(x=>x.id===d.fbkopie); if(!t) return; fbEdit(t); fb.id=null; fb.createdAt=null; fb.proj=''; const namen=new Set(vlList.map(x=>x.naam)); let nm=t.naam+' (kopie)', k=2; while(namen.has(nm)) nm=t.naam+' (kopie '+(k++)+')'; fb.naam=nm; fbRender();
+    say('Kopie van "'+t.naam+'". Pas naam en vragen aan, kies het project en tik op Opslaan. Het origineel blijft zoals het is.'); setTimeout(()=>{ try{ $('#fbNaam').focus(); $('#fbNaam').select(); }catch(x){} },50); return; }
   if(d.fbdel){ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Verwijderen?'; b.classList.add('danger'); hint('Tik nog een keer om deze vragenlijst te verwijderen. Formulieren die hem al gebruiken houden hun vragen en antwoorden.'); setTimeout(()=>{ if(b.isConnected){ delete b.dataset.sure; b.textContent='🗑'; b.classList.remove('danger'); } },15000); return; }
     try{ if(db) await db.doc('vragenlijsten/'+d.fbdel).delete(); vlList=vlList.filter(x=>x.id!==d.fbdel); vlFillSel(); try{ alFillVl(); }catch(x){} fbRender(); say('Vragenlijst verwijderd.'); }catch(err){ hint('Verwijderen mislukt ('+(err.code||err.message)+').'); } return; }
   if(!fb) return;
@@ -2608,7 +2604,7 @@ function afAlarm(){
 setInterval(afAlarm,30000); setTimeout(afAlarm,2500);
 
 /* nieuwe versie op de site? dan een knop om te vernieuwen (alleen in de GitHub-versie) */
-const APPVER='20261222213010';
+const APPVER='202612222133';
 async function versieCheck(){
   try{
     if(APPVER.startsWith('__')||!/^https?:/.test(location.protocol)) return;
