@@ -716,7 +716,7 @@ body:not(.mod-buiten):not(.paneel-pr) #sgBox{display:none!important}
     </div>
     <div class="bulk"><label class="selall"><input type="checkbox" id="selAll"> Alles selecteren</label><button class="btn ghost" type="button" id="btnDelSel" disabled aria-label="Geselecteerde formulieren verwijderen" title="Verwijder selectie">🗑</button>
       <div class="bulkbtns"><button class="btn" type="button" id="btnXls" disabled>Overzicht (Excel)</button>
-      <button class="btn primary" type="button" id="btnZip" disabled>Download selectie (ZIP)</button></div></div>
+      <button class="btn" type="button" id="btnZipAlles">⬇ Alle formulieren (ZIP)</button><button class="btn primary" type="button" id="btnZip" disabled>Download selectie (ZIP)</button></div></div>
     <ul class="saved" id="savedList"><li class="empty">Laden…</li></ul>
   </div>
 
@@ -1200,6 +1200,9 @@ let listCache=[], filt=''; const sel=new Set();
 const FGRP_KEY='dlb-oo-fgrp-dicht'; const fgDicht=new Set((()=>{ try{ return JSON.parse(localStorage.getItem(FGRP_KEY)||'[]'); }catch(e){ return []; } })());
 function fgKey(m){ return String(m.projectnummer||'')+'|'+String(m.projectnaam||''); }
 function fgNaam(m){ return [m.projectnummer,m.projectnaam].filter(Boolean).join(' · ')||'Zonder project'; }
+function vulStat(m){ const L=m.vragenlijst; if(!L||!Array.isArray(L.secties)) return {n:0,t:0,ok:false}; const all=L.secties.flatMap(s=>s.vragen||[]); const a=m.antwoorden||{}; const n=all.filter(q=>filled(a[vKey(q)])).length; return {n,t:all.length,ok:all.length>0&&n===all.length}; }
+function vulTxt(m){ const v=vulStat(m), f=m.photoCount||0; return `<div class="vulg${v.ok?' ok':''}" style="font-size:13px;color:${v.ok?'var(--ok)':'var(--muted)'};margin-top:2px">${v.t?(v.ok?'✓ Volledig ingevuld':v.n+' van '+v.t+' vragen ingevuld'):'Geen vragenlijst'} · 📷 ${f} foto${f===1?'':"'s"}</div>`; }
+function visFormIds(){ const q=String($('#zoek').value||'').trim().toLowerCase(), pk=$('#fProj')?$('#fProj').value:''; return listCache.filter(m=>(!filt||(m.soort||'opname')===filt)&&(!pk||fgKey(m)===pk)&&(!q||[adrOf(m),m.projectnummer,m.projectnaam,m.opdrachtgever,m.postcode,m.plaats,m.bewoner].join(' ').toLowerCase().includes(q))).map(m=>m._id); }
 function renderList(){
   const ul=$('#savedList');
   // projectkeuze bijwerken
@@ -1215,8 +1218,8 @@ function renderList(){
   const open1=gs.length===1||!!q||!!pk;
   ul.innerHTML=gs.map(([k,g])=>{ g.items.sort((a,b)=>adrOf(a).localeCompare(adrOf(b),'nl',{numeric:true}));
     const ol=g.items.filter(m=>m.soort==='oplevering').length, op=g.items.length-ol; const dicht=!open1&&fgDicht.has(k);
-    return `<li class="fgrp${dicht?' dicht':''}" data-fg="${esc(k)}"><button type="button" class="fgkop" data-fgtog="${esc(k)}" aria-expanded="${!dicht}"><b>${esc(g.naam)}</b><span>${g.items.length} formulier${g.items.length===1?'':'en'} · ${op} opname · ${ol} oplevering</span><i class="fgchev">${dicht?'▸':'▾'}</i></button><button class="btn ghost" type="button" data-fzip="${esc(k)}">⬇ Alles (ZIP)</button></li>`+
-      (dicht?'':g.items.map(m=>`<li class="frow"><div class="t" data-open="${m._id}" data-rad="1" title="Formulier openen" style="cursor:pointer;padding:8px 0"><b style="text-decoration:underline;text-underline-offset:3px">${esc(adrOf(m)||'(geen adres)')}<span class="tag ${m.soort==='oplevering'?'ol':'op'}">${LABEL[m.soort]||'Opname'}</span></b></div><button class="btn" type="button" data-open="${m._id}" data-rad="1">Openen</button><button class="btn" type="button" data-fpdf="${m._id}">⬇ PDF</button><span><button class="aldel" type="button" data-ask="${m._id}" aria-label="Formulier ${esc(adrOf(m))} verwijderen" title="Formulier verwijderen">🗑</button></span></li>`).join('')); }).join('');
+    return `<li class="fgrp${dicht?' dicht':''}" data-fg="${esc(k)}"><button type="button" class="fgkop" data-fgtog="${esc(k)}" aria-expanded="${!dicht}"><b>${esc(g.naam)}</b><span>${g.items.length} formulier${g.items.length===1?'':'en'} · ${op} opname · ${ol} oplevering</span><i class="fgchev">${dicht?'▸':'▾'}</i></button><button class="btn ghost" type="button" data-fzip="${esc(k)}">⬇ Alles (ZIP)</button><button class="btn ghost" type="button" data-fxls="${esc(k)}">📊 Excel</button></li>`+
+      (dicht?'':g.items.map(m=>`<li class="frow"><div class="t" data-open="${m._id}" data-rad="1" title="Formulier openen" style="cursor:pointer;padding:8px 0"><b style="text-decoration:underline;text-underline-offset:3px">${esc(adrOf(m)||'(geen adres)')}<span class="tag ${m.soort==='oplevering'?'ol':'op'}">${LABEL[m.soort]||'Opname'}</span></b>${vulTxt(m)}</div><button class="btn" type="button" data-open="${m._id}" data-rad="1">Openen</button><button class="btn" type="button" data-fpdf="${m._id}">⬇ PDF</button><span><button class="aldel" type="button" data-ask="${m._id}" aria-label="Formulier ${esc(adrOf(m))} verwijderen" title="Formulier verwijderen">🗑</button></span></li>`).join('')); }).join('');
   syncSel();
 }
 $('#fProj').addEventListener('change',renderList);
@@ -2298,6 +2301,13 @@ $('#daOk').addEventListener('click',async()=>{ const msg=$('#daMsg'); const L=al
   (daCopy?['#daNr','#daToev','#daBew']:['#daStraat','#daNr','#daToev','#daBew']).forEach(x=>$(x).value=''); msg.textContent='✓ '+adrOf(a)+' succesvol toegevoegd.'; msg.style.color='var(--ok)'; okFlash('Succesvol toegevoegd',adrOf(a)); daInfo(); alCur=L.id; alFillSel(); alRenderList(); markNieuw(L,a); try{ kStapUpdate(); }catch(e){} (daCopy?$('#daNr'):$('#daStraat')).focus(); });
 
 /* opgeslagen formulieren: alleen per project downloaden */
+$('#btnZipAlles').addEventListener('click',()=>{ const ids=visFormIds(); if(!ids.length){ hint('Er zijn nog geen formulieren om te downloaden.'); return; } sel.clear(); ids.forEach(id=>sel.add(id)); syncSel(); $('#btnZip').click(); });
+$('#savedList').addEventListener('click',async e=>{ const x=e.target.closest('[data-fxls]'); if(!x) return; e.stopPropagation(); const k=x.dataset.fxls; const forms=listCache.filter(m=>fgKey(m)===k); if(!forms.length) return;
+  if(!downloads){ say('Downloaden is in deze weergave niet beschikbaar.'); return; }
+  x.disabled=true; try{ const a=alList.find(a=>fgKey({projectnummer:a.projectnummer,projectnaam:a.naam})===k);
+    if(a){ if(!window.ExcelJS) await loadExcelJS(); const blob=await projectXlsx(a); const fn=('Projectrapport '+[a.projectnummer,a.naam].filter(Boolean).join(' ')+' '+today()).replace(/[\\/:*?"<>|]/g,'').replace(/\s+/g,' ').trim()+'.xlsx'; await downloads.save({filename:fn,data:blob}); say('Projectrapport klaar: '+fn); }
+    else { if(!window.XLSX){ say('Excel-module niet geladen. Herlaad de pagina.'); return; } await downloads.save({filename:('Overzicht '+fgNaam(forms[0])+' '+stamp()).replace(/[\\/:*?"<>|]/g,'')+'.xlsx',data:overzichtXlsx(forms)}); say('Excel met '+forms.length+' '+(forms.length===1?'regel':'regels')+' klaar.'); }
+  }catch(err){ hint('Excel maken mislukt ('+(err.code||err.message)+').'); } finally{ x.disabled=false; } });
 $('#savedList').addEventListener('click',async e=>{ const p=e.target.closest('[data-fpdf]'), z=e.target.closest('[data-fzip]'); if(!p&&!z) return; e.stopPropagation();
   if(!downloads){ hint('Downloaden is in deze weergave niet beschikbaar.'); return; }
   if(p){ p.disabled=true; try{ say('PDF maken…'); const X=await loadForm(p.dataset.fpdf); if(!X){ hint('Formulier niet gevonden.'); return; } const {blob,fname}=await buildPdf(X); await downloads.save({filename:fname,data:blob}); say('PDF klaar: '+fname); }catch(err){ hint('PDF maken mislukt.'); } finally{ p.disabled=false; } return; }
