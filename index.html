@@ -578,6 +578,9 @@ body.mod-buiten .mode{display:none!important}
 }
 /* kantoor: aandachtspunten van bewoners alleen op het tabblad Project */
 body:not(.mod-buiten):not(.paneel-pr) #sgBox{display:none!important}
+/* aantal foto's per woning */
+.bfoto{display:block;width:max-content;max-width:100%;margin-top:4px;font-size:15px;font-weight:700;color:var(--text)}
+.bfoto.nul{font-weight:400;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -2025,8 +2028,9 @@ function bAdrRender(){ const box=$('#bAdrList'); if(!box) return; const L=alList
       if(a.klaar&&!r.op&&!r.ol) kl.push(`<b style="color:#16a34a">✓ Afgevinkt</b> ${new Date(a.klaar).toLocaleDateString('nl-NL',{day:'2-digit',month:'2-digit'})}${a.klaarDoor?' · '+esc(a.klaarDoor):''}`);
       if(a.afspraak&&a.afspraak.start) kl.push('📅 '+esc(afFmt(a.afspraak.start)));
       if(a.bewoner) kl.push(esc(a.bewoner));
+      const fN=m=>+(m&&m.photoCount)||0, fT=n=>n+' foto'+(n===1?'':"'s"); const fts=r.op||r.ol?`<span class="bfoto${fN(r.op)+fN(r.ol)?'':' nul'}">📷 ${r.op&&r.ol?'Opname '+fT(fN(r.op))+' · Oplevering '+fT(fN(r.ol)):fT(fN(r.op||r.ol))}</span>`:'';
       const sgr=nn?`<div class="bsgt ${nn}">⚠ ${nn==='rood'?'Probleem':'Let op'}${a.signaal.t?': '+esc(String(a.signaal.t).slice(0,100)):''}</div>`:'';
-      return `<div class="brij${r.af?' klaar':''}${!r.af&&r.hr?' ronde':''}${nn?' sg-'+nn:''}"><input type="checkbox" data-brnd-tick="${r.i}"${r.rd[bRonde]?' checked':''} aria-label="${esc(adrOf(a))} afvinken in ${bRonde}"><span class="binfo" data-badr="${r.i}" role="button" tabindex="0"><b>${nn?`<span style="color:${nn==='rood'?'#dc2626':'#f59e0b'}">●</span> `:''}${esc(adrOf(a))}</b><span class="bkt">${kl.join(' · ')||'Nog te doen'}</span>${sgr}</span><button type="button" class="bklein bsgk" data-bsg="${r.i}" title="Aandachtspunt">⚠</button><button type="button" class="bklein" data-baf="${r.i}" title="Afspraak plannen" aria-label="Afspraak plannen">📅</button></div>`; });
+      return `<div class="brij${r.af?' klaar':''}${!r.af&&r.hr?' ronde':''}${nn?' sg-'+nn:''}"><input type="checkbox" data-brnd-tick="${r.i}"${r.rd[bRonde]?' checked':''} aria-label="${esc(adrOf(a))} afvinken in ${bRonde}"><span class="binfo" data-badr="${r.i}" role="button" tabindex="0"><b>${nn?`<span style="color:${nn==='rood'?'#dc2626':'#f59e0b'}">●</span> `:''}${esc(adrOf(a))}</b><span class="bkt">${kl.join(' · ')||'Nog te doen'}</span>${fts}${sgr}</span><button type="button" class="bklein bsgk" data-bsg="${r.i}" title="Aandachtspunt">⚠</button><button type="button" class="bklein" data-baf="${r.i}" title="Afspraak plannen" aria-label="Afspraak plannen">📅</button></div>`; });
   const grp=new Map(); toon.forEach((r,k)=>{ const st=String(r.a.straat||'–'); if(!grp.has(st)) grp.set(st,[]); grp.get(st).push({r,html:rowsArr[k]}); });
   const openAll=!!qTok.length||grp.size===1;
   let rowsH=zoekInfo; if(!toon.length) rowsH+=qTok.length?'<p class="bkt">Geen adres gevonden voor deze zoekopdracht.</p>':'<p class="bkt">Alle adressen zijn klaar. 🎉</p>';
@@ -2638,7 +2642,7 @@ function afAlarm(){
 setInterval(afAlarm,30000); setTimeout(afAlarm,2500);
 
 /* nieuwe versie op de site? dan een knop om te vernieuwen (alleen in de GitHub-versie) */
-const APPVER='202612222137';
+const APPVER='202612222140';
 async function versieCheck(){
   try{
     if(APPVER.startsWith('__')||!/^https?:/.test(location.protocol)) return;
