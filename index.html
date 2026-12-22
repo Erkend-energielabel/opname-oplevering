@@ -364,7 +364,7 @@ body.adr-focus #alList li{opacity:1}
 #kStap button[aria-selected="true"]{background:var(--green);color:#fff;border-color:var(--green)}
 .kstaphint{margin:0 0 8px;font-size:14px;font-weight:600}
 body.rol-buiten #kStap,body.rol-buiten .kstaphint,body.mod-buiten #kStap,body.mod-buiten .kstaphint{display:none!important}
-#usrDrawer [data-urol],#usrDrawer [data-upin],#usrDrawer [data-upinok],#usrDrawer [data-urec],#usrDrawer [data-udel],#usrDrawer .urec,#unRol{display:none!important}
+#usrDrawer [data-urol],#usrDrawer [data-upin],#usrDrawer [data-upinok],#usrDrawer [data-urec],#usrDrawer .urec,#unRol{display:none!important}
 .btn[aria-expanded="true"],#btnUsers[aria-expanded="true"]{background:var(--green);border-color:var(--green);color:#fff;box-shadow:inset 0 -3px 0 #0003}
 .btn[aria-expanded="true"]::after{content:" ▴"}
 .usrnew:not(.open) > :not(#unToggle){display:none!important}
@@ -415,6 +415,23 @@ body.mod-buiten.geen-woning #stapTitel,body.mod-buiten.geen-woning #stapTxt{disp
 #alList li.klaar .t b{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--ok) 60%,transparent)}
 body.adr-focus #alList li.klaar,body.adr-focus #alList li.sgaan-rood,body.adr-focus #alList li.sgaan-oranje{background:var(--surface);border-left:0}
 body.adr-focus #alList li.klaar .t b{text-decoration:none}
+/* lijst per ruimte (radiatoren) */
+.radr{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:10px}
+.radr.ok{border-left:5px solid var(--ok)}
+.radh{display:flex;align-items:center;gap:10px}
+.radh b{flex:1;font-size:16px}
+.radh span{font-size:13px;color:var(--muted)}
+.radk{border:1px solid var(--line);border-radius:5px;background:var(--field);padding:10px;margin-top:10px}
+.radkh{display:flex;align-items:center;justify-content:space-between}
+.radg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;margin-bottom:10px}
+.radg .radopm{grid-column:1/-1}
+.radg input,.radg select{background:var(--surface)}
+@media (max-width:620px){.radg{grid-template-columns:1fr 1fr}.radg .f:first-child{grid-column:1/-1}}
+.rada{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:10px}
+.rada .vf-chk{margin-top:0;min-height:40px}
+.rada .vf-chk input{width:20px;height:20px}
+.radnieuw{display:flex;gap:8px}
+.radnieuw input{flex:1}
 /* onedrive */
 .netbar{font-size:13px;font-weight:600;padding:7px 11px;border-radius:6px;margin-bottom:10px;background:var(--field)}
 .netbar.ok{color:#2a7a3b;background:#e8f4ea}
@@ -474,7 +491,7 @@ body.mod-buiten:not(.geen-woning) #bProjSel,body.mod-buiten:not(.geen-woning) #w
 /* volgende stap altijd zichtbaar onderaan (vaste balk) */
 .dock .in .wzbtns{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;width:100%;order:-2;margin:0}
 .dock .in .wzbtns .btn{width:100%;min-height:50px;margin:0;justify-content:center;font-size:16px}
-body.mod-kantoor .dock .wzbtns,body.mod-buiten.geen-woning .dock .wzbtns{display:none!important}
+body.mod-kantoor.geen-woning .dock .wzbtns,body.mod-buiten.geen-woning .dock .wzbtns{display:none!important}
 body.mod-buiten:not(.geen-woning) .dock .msg{display:none}
 body.mod-buiten:not(.geen-woning) #form{padding-bottom:170px}
 body.mod-buiten:not(.geen-woning) .dock .btn{flex:1 1 0;min-height:50px}
@@ -953,7 +970,7 @@ function applyMode(){
   $('#lblDatum').textContent = m==='opname'?'Datum opname':'Datum oplevering';
   $('#decl').textContent = DECL[m];
   $('#btnToOpl').hidden = !(m==='opname' && (S.straat||S.huisnummer));
-  document.title = `${LABEL[m]} · De Laat Bouwbegeleiding`;
+  document.title = 'De Laat Opname Tool';
 }
 document.querySelectorAll('.mode [data-mode]').forEach(b=>b.addEventListener('click',()=>{ if(S.soort===b.dataset.mode) return; S.soort=b.dataset.mode; applyMode(); touch(); }));
 
@@ -1004,9 +1021,57 @@ $('#needBew').addEventListener('change',e=>{ S.bewonerGegevens=e.target.checked;
 function applySig(){ const on=needSig(S); $('#needSig').checked=on; $('#sigBody').hidden=!on; if(on) requestAnimationFrame(()=>sigs.forEach(s=>s.size())); }
 $('#needSig').addEventListener('change',e=>{ S.ondertekenen=e.target.checked; applySig(); touch(); });
 
+/* ---------- vraagtype "lijst per ruimte" (bijv. radiatoren) ---------- */
+const RL_DEF={item:'Radiator',ruimtes:['Woonkamer','Slaapkamer 1','Slaapkamer 2','Badkamer','Keuken','Hal','Berging'],opties:['T10','T11','T20','T21','T22','T30','T33','T44'],velden:['Hoogte (mm)','Lengte (mm)']};
+const rlVal=(X,k)=>{ const v=(X.antwoorden||{})[k], o=v&&typeof v==='object'&&!Array.isArray(v)?v:{}; return {items:o.items||[],extra:o.extra||[],geen:o.geen||[]}; };
+const rlRooms=(q,v)=>[...new Set([...(q.ruimtes||[]),...v.extra,...v.items.map(r=>r.ruimte)])];
+const rlFotos=(X,id)=>(X.photos||[]).map((p,i)=>i).filter(i=>X.fotoVr&&X.fotoVr[i]&&X.fotoVr[i].k==='rad:'+id);
+const rlVeld=t=>{ const m=String(t).match(/^(.*?)\s*\(([^)]+)\)$/); return m?{n:m[1],e:m[2]}:{n:String(t),e:''}; };
+const rlQ=k=>S.vragenlijst?S.vragenlijst.secties.flatMap(s=>s.vragen).find(q=>vKey(q)===k):null;
+function rlSet(k,fn){ const v=JSON.parse(JSON.stringify(rlVal(S,k))); fn(v); if(!S.antwoorden) S.antwoorden={}; S.antwoorden[k]=v; touch(); vlCountTxt(); }
+function rlMigreer(){ if(!S.vragenlijst||!((S.radiatoren||[]).length||(S.radGeen||[]).length)) return; const q=S.vragenlijst.secties.flatMap(s=>s.vragen).find(x=>x.type==='ruimtes'); if(!q||filled((S.antwoorden||{})[vKey(q)])) return;
+  if(!S.antwoorden) S.antwoorden={}; S.antwoorden[vKey(q)]={items:(S.radiatoren||[]).map(r=>({id:r.id,ruimte:r.ruimte,type:r.type||'',v:[r.h||'',r.l||''],opm:r.opm||''})),extra:S.radRuimtes||[],geen:S.radGeen||[]}; S.radiatoren=[]; S.radRuimtes=[]; S.radGeen=[]; }
+function rlHtml(q,k){ const v=rlVal(S,k), it=esc(q.item||'Onderdeel'), itk=it.toLowerCase(), rooms=rlRooms(q,v); let klaar=0;
+  const h=rooms.map(n=>{ const rs=v.items.filter(r=>r.ruimte===n), g=!rs.length&&v.geen.includes(n), ok=rs.length||g; if(ok) klaar++;
+    return `<div class="radr${ok?' ok':''}"><div class="radh"><b>${ok?'✓ ':''}${esc(n)}</b><span>${rs.length?rs.length+'× '+itk:g?'geen '+itk:'nog opnemen'}</span>${!rs.length&&v.extra.includes(n)?`<button type="button" class="del" data-rlrdel="${esc(n)}" aria-label="Ruimte ${esc(n)} verwijderen">×</button>`:''}</div>
+      ${rs.map((r,j)=>`<div class="radk" data-rlid="${esc(r.id)}"><div class="radkh"><b>${it} ${j+1}</b><button type="button" class="del" data-rldel aria-label="${it} ${j+1} in ${esc(n)} verwijderen">×</button></div>
+        <div class="radg">${(q.opties||[]).length?`<div class="f"><label>Type</label><select data-rlf="type" aria-label="Type"><option value="">Kies type</option>${(r.type&&!q.opties.includes(r.type)?[...q.opties,r.type]:q.opties).map(t=>`<option${r.type===t?' selected':''}>${esc(t)}</option>`).join('')}</select></div>`:''}
+        ${(q.velden||[]).map((t,x)=>{ const f=rlVeld(t); return `<div class="f"><label>${esc(f.n)}</label><div class="unit"><input${f.e?' inputmode="decimal"':''} data-rlf="${x}" value="${esc((r.v||[])[x]||'')}" aria-label="${esc(t)}"><span>${esc(f.e)}</span></div></div>`; }).join('')}
+        <div class="f radopm"><label>Opmerking</label><input data-rlf="opm" value="${esc(r.opm||'')}" aria-label="Opmerking"></div></div>
+        <div class="vf-in">${rlFotos(S,r.id).map(i=>`<div class="vf-th"><img src="${S.photos[i]}" alt="Foto ${i+1}"><button type="button" data-rlfdel="${i}" aria-label="Verwijder foto ${i+1}">×</button></div>`).join('')}${(S.photos||[]).length<MAXF?`<label class="ph-add vf-add"><span class="plus">📷</span>Foto maken<input type="file" accept="image/*" capture="environment" data-rlfoto aria-label="Foto maken"></label><label class="ph-add vf-add"><span class="plus">＋</span>Uit fotoalbum<input type="file" accept="image/*" multiple data-rlfoto aria-label="Foto uit album"></label>`:''}</div></div>`).join('')}
+      <div class="rada"><button type="button" class="btn" data-rladd="${esc(n)}">＋ ${it}</button>${rs.length?'':`<label class="vf-chk"><input type="checkbox" data-rlgeen="${esc(n)}"${g?' checked':''}> Geen ${itk}</label>`}</div></div>`; }).join('');
+  return `<p class="vlmsg" style="margin:0 0 8px">${klaar} van ${rooms.length} ruimtes klaar</p>${h}<div class="radnieuw"><input data-rlnieuw placeholder="Andere ruimte, bijv. Zolder" aria-label="Naam van de extra ruimte"><button class="btn" type="button" data-rlradd>＋ Ruimte</button></div>`; }
+function rlRefresh(){ document.querySelectorAll('#vlQs [data-rl]').forEach(b=>{ const q=rlQ(b.dataset.rl); if(q) b.innerHTML=rlHtml(q,b.dataset.rl); }); }
+$('#vlQs').addEventListener('input',e=>{ const t=e.target, f=t.dataset.rlf; if(f===undefined) return; const id=t.closest('[data-rlid]').dataset.rlid;
+  rlSet(t.closest('[data-rl]').dataset.rl,v=>{ const r=v.items.find(x=>x.id===id); if(!r) return; if(f==='type'||f==='opm') r[f]=t.value; else { r.v=r.v||[]; for(let i=0;i<=+f;i++) if(r.v[i]==null) r.v[i]=''; r.v[+f]=t.value; } }); });
+function rlRuimte(box){ const k=box.dataset.rl, i=box.querySelector('[data-rlnieuw]'), n=i.value.trim().slice(0,60); if(!n){ i.focus(); return; } if(rlRooms(rlQ(k),rlVal(S,k)).some(x=>x.toLowerCase()===n.toLowerCase())){ hint('Deze ruimte staat er al.'); return; } rlSet(k,v=>{ v.extra.push(n); }); rlRefresh(); }
+$('#vlQs').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset.rlnieuw!==undefined){ e.preventDefault(); rlRuimte(e.target.closest('[data-rl]')); } });
+$('#vlQs').addEventListener('click',async e=>{ const b=e.target.closest('button'), box=b&&b.closest('[data-rl]'); if(!box) return; const d=b.dataset, k=box.dataset.rl;
+  if(d.rlradd!==undefined){ rlRuimte(box); return; }
+  if(d.rlfdel!==undefined){ delPhoto(+d.rlfdel); return; }
+  if(d.rladd!==undefined){ const id='r'+uid(); rlSet(k,v=>{ v.items.push({id,ruimte:d.rladd,type:'',v:[],opm:''}); v.geen=v.geen.filter(x=>x!==d.rladd); }); rlRefresh(); const s=document.querySelector(`[data-rlid="${id}"] [data-rlf]`); if(s) s.focus(); return; }
+  if(d.rlrdel!==undefined){ rlSet(k,v=>{ v.extra=v.extra.filter(x=>x!==d.rlrdel); v.geen=v.geen.filter(x=>x!==d.rlrdel); }); rlRefresh(); return; }
+  if(d.rldel!==undefined){ const X=S, id=b.closest('[data-rlid]').dataset.rlid, r=rlVal(S,k).items.find(x=>x.id===id); if(!r) return; const n=rlFotos(S,id).length;
+    if((r.type||r.opm||n||(r.v||[]).some(Boolean))&&!(await vraagJa('Verwijderen'+(n?' met '+n+(n===1?' foto':" foto's"):'')+'?','Verwijderen'))) return; if(S!==X) return;
+    rlSet(k,v=>{ v.items=v.items.filter(x=>x.id!==id); }); rlFotos(S,id).reverse().forEach(i=>delPhoto(i)); rlRefresh(); } });
+$('#vlQs').addEventListener('change',async e=>{ const t=e.target, box=t.closest('[data-rl]'); if(!box) return; const k=box.dataset.rl;
+  if(t.dataset.rlgeen!==undefined){ const n=t.dataset.rlgeen; rlSet(k,v=>{ v.geen=v.geen.filter(x=>x!==n); if(t.checked) v.geen.push(n); }); rlRefresh(); return; }
+  if(t.dataset.rlfoto===undefined) return; const X=S, r=rlVal(S,k).items.find(x=>x.id===t.closest('[data-rlid]').dataset.rlid); if(!r) return; const lb=(rlQ(k).item||'Onderdeel')+' '+r.ruimte, all=[...t.files], fs=all.slice(0,MAXF-S.photos.length); t.value=''; let n=0, ok=0;
+  for(const f of fs){ say(`Foto ${++n} van ${fs.length} verwerken…`); let p; try{ p=await shrink(f); }catch(err){ continue; } if(S!==X) return;
+    if(!Array.isArray(S.fotoOms)) S.fotoOms=[]; if(!Array.isArray(S.fotoOd)) S.fotoOd=[]; if(!Array.isArray(S.fotoVr)) S.fotoVr=[];
+    S.photos.push(p); const i=S.photos.length-1; for(let j=0;j<i;j++) if(S.fotoVr[j]===undefined) S.fotoVr[j]=null; S.fotoOms[i]=lb; S.fotoOd[i]=false; S.fotoVr[i]={k:'rad:'+r.id,t:lb}; ok++; }
+  renderPhotos(); touch(); if(ok<all.length) hint(`${all.length-ok} foto('s) niet toegevoegd (maximaal ${MAXF} per formulier).`); else if(ok) say(ok===1?'Foto toegevoegd.':ok+" foto's toegevoegd."); });
+function rlTabel(X,q){ const v=rlVal(X,X.vragenlijst.id+':'+q.id), tp=(q.opties||[]).length>0, vs=(q.velden||[]).map(rlVeld), body=[];
+  rlRooms(q,v).forEach(n=>{ const rs=v.items.filter(r=>r.ruimte===n);
+    rs.forEach(r=>body.push([n,...(tp?[r.type||'']:[]),...vs.map((f,i)=>{ const w=(r.v||[])[i]; return w?w+(f.e?' '+f.e:''):''; }),r.opm||'',rlFotos(X,r.id).map(i=>i+1).join(', ')]));
+    if(!rs.length&&v.geen.includes(n)) body.push([n,{content:'Geen '+String(q.item||'onderdeel').toLowerCase(),colSpan:vs.length+2+(tp?1:0),styles:{textColor:120}}]); });
+  return {head:[[q.vraag,...(tp?['Type']:[]),...vs.map(f=>f.n),'Opmerking','Foto']],body}; }
+const rlTekst=(v,q)=>[...(v.items||[]).map(r=>r.ruimte+': '+[r.type,...(q.velden||[]).map((t,i)=>{ const f=rlVeld(t), w=(r.v||[])[i]; return w?f.n.toLowerCase()+' '+w+(f.e?' '+f.e:''):''; }),r.opm].filter(Boolean).join(', ')),...(v.geen||[]).map(n=>n+': geen')].join('; ');
+
 /* ---------- foto's ---------- */
 const MAXF=40;
 function renderPhotos(){
+  try{ rlRefresh(); }catch(e){ console.error(e); }
   $('#phDlRow').hidden=!(S.photos&&S.photos.length); try{ odStatus(); }catch(e){}
   if(!Array.isArray(S.fotoOms)) S.fotoOms=[];
   $('#photos').innerHTML = S.photos.map((p,i)=>`<div class="ph-card"><div class="ph-item"><img src="${p}" alt="Foto ${i+1}"><button type="button" data-fdel="${i}">Verwijder</button></div>
@@ -1058,7 +1123,7 @@ $('#btnPhDl').addEventListener('click',async()=>{
 const CK='dlb-opname-oplevering-concept';
 function stapUpdate(){ try{ sgRender(); }catch(e){} try{ const wa=$('#wzAdr'); if(wa) wa.textContent=adrOf(S)||''; }catch(e){} const b=$('#stapTitel'), t=$('#stapTxt'), w=$('#wonSel'); if(!b) return; const bezig=!!S.huisnummer; if(w) w.disabled=bezig||w.options.length<=1;
   if(!bezig){ b.textContent='Stap 1 · Kies de woning'; t.textContent='Kies hierboven een woning uit je project, of vul hieronder het adres zelf in.'; }
-  else if(!(S.photos||[]).length){ b.textContent='Stap 2 · Vul in'; t.textContent="Vul de punten in en maak foto's (blok 3 en 4). De vragenlijst en de ondertekening zijn optioneel. Naar een andere woning? Tik op Nieuw formulier."; }
+  else if(!(S.photos||[]).length){ b.textContent='Stap 2 · Vul in'; t.textContent="Vul de vragenlijst en punten in en maak foto's. De vragenlijst en de ondertekening zijn optioneel. Naar een andere woning? Tik op Nieuw formulier."; }
   else { b.textContent='Stap 3 · Klaar?'; t.textContent='Sla op met "Opslaan" en maak het PDF-rapport met de knop onderaan. Naar een andere woning? Tik op Nieuw formulier.'; } document.body.classList.toggle('geen-woning',!bezig); if(MODE==='buiten'){ if(!bezig){ b.textContent='Kies het project'; t.textContent=''; } else { t.textContent=t.textContent.replace(' Naar een andere woning? Tik op Nieuw formulier.','').replace(' en maak het PDF-rapport met de knop onderaan','').replace(' De vragenlijst en de ondertekening zijn optioneel.',''); } const bp=$('#bProjSel'); if(bp) bp.disabled=bezig||!alList.length; const ba=$('#bAndere'); if(ba) ba.hidden=!bezig; } try{ const wh=$('#wzHint'); if(wh&&WZ&&WZ[wzI]) wh.textContent=(MODE==='buiten'&&WZ[wzI].id==='algBlk')?'Controleer de woning en vul in wie er aanwezig is. Tik daarna op Volgende.':WZ[wzI].h; }catch(e){} }
 /* Concept op dit apparaat: in IndexedDB (ruim genoeg voor foto's) en zonder foto's ook in localStorage als reserve. */
 const cIdb=(()=>{ let p=null; const open=()=>p||(p=new Promise((res,rej)=>{ try{ const r=indexedDB.open('dlb-oo',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }));
@@ -1151,7 +1216,7 @@ function renderList(){
   ul.innerHTML=gs.map(([k,g])=>{ g.items.sort((a,b)=>adrOf(a).localeCompare(adrOf(b),'nl',{numeric:true}));
     const ol=g.items.filter(m=>m.soort==='oplevering').length, op=g.items.length-ol; const dicht=!open1&&fgDicht.has(k);
     return `<li class="fgrp${dicht?' dicht':''}" data-fg="${esc(k)}"><button type="button" class="fgkop" data-fgtog="${esc(k)}" aria-expanded="${!dicht}"><b>${esc(g.naam)}</b><span>${g.items.length} formulier${g.items.length===1?'':'en'} · ${op} opname · ${ol} oplevering</span><i class="fgchev">${dicht?'▸':'▾'}</i></button><button class="btn ghost" type="button" data-fzip="${esc(k)}">⬇ Alles (ZIP)</button></li>`+
-      (dicht?'':g.items.map(m=>`<li class="frow"><div class="t"><b>${esc(adrOf(m)||'(geen adres)')}<span class="tag ${m.soort==='oplevering'?'ol':'op'}">${LABEL[m.soort]||'Opname'}</span></b></div><button class="btn" type="button" data-fpdf="${m._id}">⬇ PDF</button></li>`).join('')); }).join('');
+      (dicht?'':g.items.map(m=>`<li class="frow"><div class="t" data-open="${m._id}" data-rad="1" title="Formulier openen" style="cursor:pointer;padding:8px 0"><b style="text-decoration:underline;text-underline-offset:3px">${esc(adrOf(m)||'(geen adres)')}<span class="tag ${m.soort==='oplevering'?'ol':'op'}">${LABEL[m.soort]||'Opname'}</span></b></div><button class="btn" type="button" data-open="${m._id}" data-rad="1">Openen</button><button class="btn" type="button" data-fpdf="${m._id}">⬇ PDF</button><span><button class="aldel" type="button" data-ask="${m._id}" aria-label="Formulier ${esc(adrOf(m))} verwijderen" title="Formulier verwijderen">🗑</button></span></li>`).join('')); }).join('');
   syncSel();
 }
 $('#fProj').addEventListener('change',renderList);
@@ -1183,13 +1248,13 @@ $('#savedList').addEventListener('click',async e=>{
   const k=e.target.closest('[data-fklaar]'); if(k){ const m=listCache.find(x=>x._id===k.dataset.fklaar); if(!m||!db) return; const prev=m.klaarOp, nv=prev?null:Date.now();
     m.klaarOp=nv; renderList(); try{ await db.doc('formulieren/'+m._id).update({klaarOp:nv}); say(nv?'Formulier afgevinkt.':'Afvinken ongedaan gemaakt.'); }catch(err){ m.klaarOp=prev; renderList(); say('Afvinken opslaan mislukt ('+(err.code||err.message)+').'); } return; }
   const o=e.target.closest('[data-open]'), a=e.target.closest('[data-ask]'), y=e.target.closest('[data-yes]'), n=e.target.closest('[data-no]');
-  if(o){ if(dirty && !o.dataset.sure){ o.dataset.sure='1'; o.textContent='Wijzigingen weggooien?'; return; }
+  if(o){ if(dirty&&hasContent()&&!(await vraagJa('Er staat nog een formulier open'+(adrOf(S)?' ('+adrOf(S)+')':'')+' met wijzigingen die niet zijn opgeslagen. Weggooien en dit formulier openen?','Weggooien en openen'))) return;
     say('Formulier laden…'); try{ const X=await loadForm(o.dataset.open); if(!X){ say('Dit formulier bestaat niet meer.'); loadList(); return; }
-      S=X; dirty=false; fillFields(); closeList(); window.scrollTo({top:0}); say('Formulier geopend.'); }catch(err){ say('Laden mislukt ('+(err.code||err.message)+').'); } }
+      S=X; dirty=false; fillFields(); closeList(); if(o.dataset.rad){ kTab(''); wzShow(WZ.findIndex(s=>s.id==='vlBlk')); stapUpdate(); wonFill(); } window.scrollTo({top:0}); say('Formulier geopend.'); }catch(err){ say('Laden mislukt ('+(err.code||err.message)+').'); } }
   if(a){ a.parentElement.innerHTML=`<span class="confirm">Zeker? <button class="btn" type="button" data-yes="${a.dataset.ask}">Ja, verwijder</button><button class="btn ghost" type="button" data-no="1">Nee</button></span>`; }
   if(n) renderList();
   if(y){ const id=y.dataset.yes; try{ const m=(await db.doc('formulieren/'+id).get()).data()||{}; for(let i=0;i<(m.photoCount||0);i++){ try{ await db.doc(`fotos/${id}-${i}`).delete(); }catch(_){} }
-      await db.doc('formulieren/'+id).delete(); sel.delete(id); if(S.id===id){ S.id=null; dirty=true; updateStatus(); } loadList(); }catch(err){ say('Verwijderen mislukt ('+(err.code||err.message)+').'); } }
+      await db.doc('formulieren/'+id).delete(); sel.delete(id); if(S.id===id) startNew(null); say('Formulier verwijderd.'); loadList(); alLoadForms(); }catch(err){ say('Verwijderen mislukt ('+(err.code||err.message)+').'); } }
 });
 $('#btnDelSel').addEventListener('click',async e=>{ const b=e.currentTarget; if(!sel.size){ hint('Vink eerst de formulieren aan die je wilt verwijderen (het vakje links).'); return; } if(!db) return;
   if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent=`🗑 Zeker? (${sel.size})`; b.classList.add('danger'); setTimeout(()=>{ if(b.dataset.sure){ delete b.dataset.sure; b.textContent='🗑'; b.classList.remove('danger'); } },4000); return; }
@@ -1288,7 +1353,9 @@ async function buildPdf(X,opts={}){
   if(X.vragenlijst&&Array.isArray(X.vragenlijst.secties)&&X.vragenlijst.secties.length){
     if(y>262){ doc.addPage(); header(); y=33; }
     doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(20); doc.text('Vragenlijst: '+String(X.vragenlijst.naam||''),M,y+3); y+=6;
-    for(const s of X.vragenlijst.secties){ doc.autoTable({...base,startY:y,head:[[s.titel,'Antwoord']],columnStyles:{1:{cellWidth:72}},body:s.vragen.map(q=>[q.vraag,fmtAns(X,q)])}); y=doc.lastAutoTable.finalY+4;
+    for(const s of X.vragenlijst.secties){ const gv=s.vragen.filter(q=>q.type!=='ruimtes');
+      if(gv.length){ doc.autoTable({...base,startY:y,head:[[s.titel,'Antwoord']],columnStyles:{1:{cellWidth:72}},body:gv.map(q=>[q.vraag,fmtAns(X,q)])}); y=doc.lastAutoTable.finalY+4; }
+      for(const q of s.vragen){ if(q.type!=='ruimtes') continue; const T=rlTabel(X,q); if(!T.body.length) T.body.push([{content:'Niet ingevuld',colSpan:T.head[0].length,styles:{textColor:120}}]); doc.autoTable({...base,startY:y,head:T.head,body:T.body,columnStyles:{0:{fontStyle:'bold'}}}); y=doc.lastAutoTable.finalY+4; }
       for(const q of s.vragen){ const key=X.vragenlijst.id+':'+q.id; const idx=(X.photos||[]).map((p,i)=>i).filter(i=>X.fotoVr&&X.fotoVr[i]&&X.fotoVr[i].k===key); if(!idx.length) continue;
         const tw=(W-2*M-4)/2, th=72; if(y+12>277){ doc.addPage(); header(); y=33; }
         doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(20); doc.text('Foto bij: '+String(q.vraag).slice(0,110),M,y+3); y+=5;
@@ -1575,7 +1642,7 @@ async function odUpload(auto){
 
 /* ---------- vragenlijst: opnameformulier inlezen en koppelen ---------- */
 let vlList=[], vlNew=null;
-const VL_T=['tekst','lang','keuze','meerkeuze','janee','getal','datum'];
+const VL_T=['tekst','lang','keuze','meerkeuze','janee','getal','datum','ruimtes'];
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('kon '+src.split('/').pop()+' niet laden')); document.head.appendChild(s); }); }
 async function fileText(f){
   const nm=(f.name||'').toLowerCase();
@@ -1646,6 +1713,7 @@ $('#vlDel').addEventListener('click',async()=>{ const b=$('#vlDel'), id=S.vragen
 const vKey=q=>(S.vragenlijst?S.vragenlijst.id:'')+':'+q.id;
 const isShort=o=>o.length<=5&&o.every(x=>x.length<=18);
 function vlField(q){ const k=vKey(q), v=(S.antwoorden||{})[k];
+  if(q.type==='ruimtes') return `<div data-rl="${esc(k)}">${rlHtml(q,k)}</div>`;
   if(q.type==='janee') return `<div class="seg" role="group" aria-label="${esc(q.vraag)}">${['ja','nee','nvt'].map(o=>`<button type="button" data-vk="${esc(k)}" data-v="${o}" aria-pressed="${v===o}">${o==='nvt'?'NVT':o[0].toUpperCase()+o.slice(1)}</button>`).join('')}</div>`;
   if(q.type==='keuze'&&isShort(q.opties)) return `<div class="seg wrapseg" role="group" aria-label="${esc(q.vraag)}">${q.opties.map(o=>`<button type="button" data-vk="${esc(k)}" data-v="${esc(o)}" aria-pressed="${v===o}">${esc(o)}</button>`).join('')}</div>`;
   if(q.type==='keuze') return `<select data-vi="${esc(k)}" aria-label="${esc(q.vraag)}"><option value="">—</option>${q.opties.map(o=>`<option${v===o?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
@@ -1654,13 +1722,13 @@ function vlField(q){ const k=vKey(q), v=(S.antwoorden||{})[k];
   if(q.type==='getal') return `<div class="unit"><input inputmode="decimal" data-vi="${esc(k)}" value="${esc(v||'')}" aria-label="${esc(q.vraag)}"><span>${esc(q.eenheid||'')}</span></div>`;
   if(q.type==='datum') return `<input type="date" data-vi="${esc(k)}" value="${esc(v||'')}" aria-label="${esc(q.vraag)}">`;
   return `<input data-vi="${esc(k)}" value="${esc(v||'')}" aria-label="${esc(q.vraag)}">`; }
-const filled=v=>Array.isArray(v)?v.length>0:String(v??'').trim()!=='';
+const filled=v=>Array.isArray(v)?v.length>0:v&&typeof v==='object'?!!((v.items||[]).length||(v.geen||[]).length):String(v??'').trim()!=='';
 function vlCountTxt(){ const L=S.vragenlijst; if(!L){ $('#vlCount').textContent=''; return; } const all=L.secties.flatMap(s=>s.vragen), a=S.antwoorden||{};
   $('#vlCount').textContent=`${all.filter(q=>filled(a[vKey(q)])).length} van ${all.length} ingevuld`;
   document.querySelectorAll('#vlQs details').forEach((d,i)=>{ const s=L.secties[i]; if(!s) return; d.querySelector('.cnt').textContent=`${s.vragen.filter(q=>filled(a[vKey(q)])).length}/${s.vragen.length}`; }); }
-function vlRender(){ const box=$('#vlQs'), L=S.vragenlijst; if(!L){ box.innerHTML=''; vlCountTxt(); return; }
+function vlRender(){ const box=$('#vlQs'), L=S.vragenlijst; if(!L){ box.innerHTML=''; vlCountTxt(); return; } rlMigreer();
   box.innerHTML=L.secties.map((s,si)=>`<details${L.secties.length<=3||si===0?' open':''}><summary><span>${esc(s.titel)}</span><span class="cnt"></span></summary>
-    ${s.vragen.map(q=>`<div class="vq"><div class="vq-t">${esc(q.vraag)}</div>${vlField(q)}${vlFoto(q)}</div>`).join('')}</details>`).join(''); vlCountTxt(); }
+    ${s.vragen.map(q=>`<div class="vq"><div class="vq-t">${esc(q.vraag)}</div>${vlField(q)}${q.type==='ruimtes'?'':vlFoto(q)}</div>`).join('')}</details>`).join(''); vlCountTxt(); }
 $('#vlQs').addEventListener('click',e=>{ const b=e.target.closest('[data-vk]'); if(!b) return; S.antwoorden=S.antwoorden||{}; const k=b.dataset.vk;
   S.antwoorden[k]=S.antwoorden[k]===b.dataset.v?'':b.dataset.v; b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',S.antwoorden[k]===x.dataset.v)); touch(); vlCountTxt(); vlFotoAll(); });
 $('#vlQs').addEventListener('input',e=>{ const t=e.target; S.antwoorden=S.antwoorden||{};
@@ -1684,7 +1752,7 @@ $('#vlQs').addEventListener('change',async e=>{ const inp=e.target; if(!(inp.mat
   for(const f of fs){ say(`Foto ${++n} van ${fs.length} verwerken…`); try{ S.photos.push(await shrink(f)); const i=S.photos.length-1; S.fotoOms[i]=''; if(!Array.isArray(S.fotoOd)) S.fotoOd=[]; S.fotoOd[i]=false; S.fotoVr[i]={k,t}; }catch(err){ say('Een foto kon niet worden geopend.'); } }
   inp.value=''; renderPhotos(); vlFotoAll(); touch(); if(fs.length) say(fs.length===1?'Foto toegevoegd bij deze vraag.':`${fs.length} foto's toegevoegd bij deze vraag.`); });
 function fmtAns(X,q){ const v=((X.antwoorden||{})[(X.vragenlijst?X.vragenlijst.id:'')+':'+q.id]); if(!filled(v)) return '';
-  if(Array.isArray(v)) return v.join(', '); if(q.type==='janee') return {ja:'Ja',nee:'Nee',nvt:'NVT'}[v]||v; if(q.type==='datum') return nlDate(v); if(q.type==='getal'&&q.eenheid) return v+' '+q.eenheid; return String(v); }
+  if(q.type==='ruimtes') return rlTekst(v,q); if(Array.isArray(v)) return v.join(', '); if(q.type==='janee') return {ja:'Ja',nee:'Nee',nvt:'NVT'}[v]||v; if(q.type==='datum') return nlDate(v); if(q.type==='getal'&&q.eenheid) return v+' '+q.eenheid; return String(v); }
 
 $('#btnOd').addEventListener('click',()=>{ if(odMode==='connect') odConnect(); else odUpload(false); });
 /* ---------- adressen + opdrachtgever inlezen ---------- */
@@ -1784,10 +1852,19 @@ const alKey=a=>nz(a.straat)+'|'+String(a.huisnummer||'').trim()+'|'+nz(a.toevoeg
 /* Automatisch verversen: zo zie je wat op een ander apparaat is gedaan. Niet terwijl je aan het typen bent of een venster open hebt. */
 let alRefBusy=false;
 async function userRefresh(){ if(!db||!USER||!USER.id) return; const sn=await db.doc('gebruikers/'+USER.id).get(); if(!sn||!sn.exists) return; const d=sn.data()||{}; const oud=JSON.stringify([USER.rol,USER.soorten,USER.projecten]); USER=Object.assign({},USER,{rol:d.rol,soorten:d.soorten,projecten:d.projecten}); if(JSON.stringify([USER.rol,USER.soorten,USER.projecten])!==oud){ try{ applyRoles(); }catch(e){} try{ applyMode(); }catch(e){} try{ updateStatus(); }catch(e){} try{ bProjFill(); wonFill(); }catch(e){} } }
+/* Live: zodra er op een ander apparaat iets verandert, hier ook verversen. Ben je aan het typen, dan gebeurt het direct daarna. */
+let alRefT=0, alRefWil=false;
+function alRefSoon(){ alRefWil=true; clearTimeout(alRefT); alRefT=setTimeout(()=>alRefresh(false),700); }
+function alLive(){ ['adreslijsten','formulieren','vragenlijsten','gebruikers','bestanden'].forEach(c=>{ try{ db.collection(c).onSnapshot(()=>alRefSoon(),e=>console.warn('live '+c,e)); }catch(e){ console.warn('live '+c,e); } }); }
+document.addEventListener('focusout',()=>{ if(alRefWil) alRefSoon(); });
+/* Het geopende formulier bijwerken als het elders is opgeslagen of verwijderd (alleen als hier niets openstaat) */
+async function formRefresh(){ const X=S, t0=X.updatedAt; if(!X.id||dirty||saveBusy) return; const sn=await db.doc('formulieren/'+X.id).get(); const d=sn&&sn.data?sn.data():null; const stil=()=>S===X&&!dirty&&!saveBusy&&X.updatedAt===t0; if(!stil()) return;
+  if(!d){ startNew(null); wonFill(); hint('Dit formulier is op een ander apparaat verwijderd.'); return; }
+  if(!(d.updatedAt>(t0||0))) return; const N=await loadForm(X.id); if(!N||!stil()) return; S=N; dirty=false; fillFields(); updateStatus(); stapUpdate(); say('Bijgewerkt met de wijzigingen van een ander apparaat.'); }
 async function alRefresh(force){ if(!db||document.hidden||alRefBusy) return; const ae=document.activeElement;
   if(!force&&ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.type!=='checkbox'&&ae.type!=='radio') return;
   if([...document.querySelectorAll('[id$="Modal"],[id$="Dlg"]')].some(m=>!m.hidden)) return;
-  alRefBusy=true; try{ await userRefresh(); }catch(e){} try{ await alLoad(); await alLoadForms(); try{ if(!S.huisnummer) wonFill(); }catch(e){} try{ if(!$('#drawer').hidden) loadList(); }catch(e){} }catch(e){} alRefBusy=false; }
+  alRefBusy=true; alRefWil=false; try{ await userRefresh(); }catch(e){} try{ await vlLoadList(); if(!$('#fbDrawer').hidden&&!fb) fbRender(); }catch(e){} try{ if(isBeheer()){ await usersLoad(); if(!$('#usrDrawer').hidden) usrRender(); } }catch(e){} try{ await bfLoad(); }catch(e){} try{ await formRefresh(); }catch(e){} try{ await alLoad(); await alLoadForms(); try{ if(!S.huisnummer) wonFill(); }catch(e){} try{ if(!$('#drawer').hidden&&!document.querySelector('#savedList .confirm')) loadList(); }catch(e){} }catch(e){} alRefBusy=false; if(alRefWil) alRefSoon(); }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) alRefresh(true); });
 window.addEventListener('online',()=>alRefresh(true));
 setInterval(()=>alRefresh(false),45000);
@@ -2073,7 +2150,7 @@ async function pinHash(pin,salt){ try{ const enc=new TextEncoder(); const k=awai
 async function ownerState(){ try{ const U=await claude.use('user'); if(U&&typeof U.isOwner==='function') return !!(await U.isOwner()); }catch(e){} return null; }
 let lkMode='login', lkFails=0, lkUntil=0;
 function lkMsg(t,good){ const m=$('#lkMsg'); m.textContent=t||''; m.style.color=good?'var(--ok)':'var(--bad)'; }
-async function usersLoad(){ try{ const s=await db.collection('gebruikers').limit(200).get(); usersCache=s.docs.map(d=>Object.assign({id:d.id},d.data()||{})).sort((a,b)=>String(a.naam||'').localeCompare(String(b.naam||''),'nl')); }catch(e){ usersCache=[]; lkMsg('Gebruikers laden mislukt ('+(e.code||e.message)+').'); } try{ vaFill(); }catch(e){} }
+async function usersLoad(){ try{ const s=await db.collection('gebruikers').limit(200).get(); usersCache=s.docs.map(d=>Object.assign({id:d.id},d.data()||{})).sort((a,b)=>String(a.naam||'').localeCompare(String(b.naam||''),'nl')); }catch(e){ if(!usersCache.length) lkMsg('Gebruikers laden mislukt ('+(e.code||e.message)+').'); } try{ vaFill(); }catch(e){} }
 function rndCode(){ const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; const r=crypto.getRandomValues(new Uint8Array(8)); let t=''; for(const b of r) t+=A[b%A.length]; return t.slice(0,4)+'-'+t.slice(4); }
 const normCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 async function codeFields(code){ const salt=rndSalt(); return {rsalt:salt,rhash:await pinHash(normCode(code),salt)}; }
@@ -2144,7 +2221,7 @@ function usrRender(){ try{ kStapUpdate(); }catch(e){} const ul=$('#usrList'); ul
   return `<li data-u="${esc(u.id)}" class="${usrOpen.has(u.id)?'open':''}" style="align-items:flex-start"><button class="uhead" type="button" data-uhead aria-expanded="${usrOpen.has(u.id)}"><b>${esc(u.naam)}${me?' (jij)':''}${u.geblokkeerd||u.hgeblok?' 🔒 geblokkeerd':''}</b><i class="chev">▾</i></button><div class="udet" style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px"><div class="t" style="flex:1 1 100%"><span>${beheer?'Beheerder · ziet alle projecten':'Inspecteur · ziet alleen gekoppelde projecten'}${u.email?' · '+esc(u.email):''}</span>${u.geblokkeerd||u.hgeblok?'<button class="btn ghost" type="button" data-uunblock>Deblokkeren</button>':''}<button class="btn ghost" type="button" data-urec>Nieuwe herstelcode</button><span class="urec"></span></div>
   <select data-urol aria-label="Rol"${me?' disabled':''}><option value="buiten"${beheer?'':' selected'}>Inspecteur (Buiten)</option><option value="beheer"${beheer?' selected':''}>Beheerder (Kantoor)</option></select>
   ${beheer?'':`<div class="uproj" style="flex:1 1 100%"><b style="font-size:13px">Buiten mag:</b> <label style="display:inline-flex;gap:6px;align-items:center;margin:0 10px 6px 6px"><input type="checkbox" data-usoort="opname"${(u.soorten||{}).opname===false?'':' checked'}> Opname</label><label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-usoort="oplevering"${(u.soorten||{}).oplevering===false?'':' checked'}> Oplevering</label><hr style="border:0;border-top:1px solid var(--line);margin:8px 0"><div style="background:rgba(31,95,168,.10);border-left:4px solid #1f5fa8;border-radius:8px;padding:8px 10px;margin:4px 0 8px;font-size:14px">Projecten koppelen voor: <b>${esc(u.naam||'(naamloos)')}</b></div>${alList.length?alList.map(x=>`<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;background:${(u.projecten||[]).includes(x.id)?'rgba(31,95,168,.06)':'transparent'}"><label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" data-uproj="${esc(x.id)}"${(u.projecten||[]).includes(x.id)?' checked':''} style="width:20px;height:20px"> ${esc((x.projectnummer?x.projectnummer+' · ':'')+x.naam)}</label><div style="padding-left:28px">${prFormInfo(x)}</div></div>`).join(''):'<i>Nog geen projecten.</i>'}</div>`}
-  <input data-upin type="password" inputmode="numeric" maxlength="8" placeholder="Nieuwe pincode" aria-label="Nieuwe pincode" style="width:150px"><button class="btn ghost" type="button" data-upinok>Pincode wijzigen</button>${me?'':'<button class="aldel" type="button" data-udel aria-label="Gebruiker verwijderen">🗑</button>'}</div></li>`; }).join('')||'<li class="empty">Nog geen gebruikers.</li>'; }
+  <input data-upin type="password" inputmode="numeric" maxlength="8" placeholder="Nieuwe pincode" aria-label="Nieuwe pincode" style="width:150px"><button class="btn ghost" type="button" data-upinok>Pincode wijzigen</button>${me?'':'<button class="btn" type="button" data-udel style="color:var(--bad);border-color:var(--bad)">🗑 Gebruiker verwijderen</button>'}</div></li>`; }).join('')||'<li class="empty">Nog geen gebruikers.</li>'; }
 $('#btnUsers').addEventListener('click',async()=>{ const d=$('#usrDrawer'); d.hidden=!d.hidden; try{ syncBanner(); }catch(e){} $('#btnUsers').setAttribute('aria-expanded',!d.hidden); if(!d.hidden){ $('#adrDrawer').hidden=true; $('#drawer').hidden=true; $('#btnAdr').setAttribute('aria-expanded','false'); $('#btnList').setAttribute('aria-expanded','false'); await usersLoad(); usrRender(); } });
 $('#btnCloseUsr').addEventListener('click',()=>{ $('#usrDrawer').hidden=true; $('#btnUsers').setAttribute('aria-expanded','false'); try{ syncBanner(); }catch(e){} });
 $('#unToggle').addEventListener('click',()=>{ const c=document.querySelector('.usrnew'); const o=c.classList.toggle('open'); $('#unToggle').setAttribute('aria-expanded',o); $('#unToggle').textContent=o?'▴ Inklappen':'＋ Gebruiker aanmaken'; });
@@ -2173,7 +2250,7 @@ $('#usrList').addEventListener('click',async e=>{ const li=e.target.closest('li[
   if(e.target.closest('[data-urec]')){ const code=rndCode(); const cf=Object.assign(await codeFields(code),{geblokkeerd:false,fouten:0,hfouten:0,hgeblok:false}); try{ await db.doc('gebruikers/'+u.id).update(cf); }catch(err){ hint('Herstelcode opslaan mislukt.'); return; } Object.assign(u,cf); usrRender(); const nl=document.querySelector('#usrList li[data-u="'+u.id+'"] .urec'); if(nl) nl.innerHTML='<b style="font-size:18px;letter-spacing:.08em">'+code+'</b> <i>(één keer zichtbaar; het account is ook gedeblokkeerd)</i>'; return; } 
   if(e.target.closest('[data-upinok]')){ const inp=li.querySelector('[data-upin]'); const pin=inp.value; if(!pinOk(pin)){ hint('De pincode moet uit 4 tot 8 cijfers bestaan.'); return; } const salt=rndSalt(), hash=await pinHash(pin,salt);
     try{ await db.doc('gebruikers/'+u.id).update({salt,hash}); u.salt=salt; u.hash=hash; inp.value=''; say('Pincode van '+u.naam+' gewijzigd.'); }catch(err){ hint('Opslaan mislukt ('+(err.code||err.message)+').'); } return; }
-  const d=e.target.closest('[data-udel]'); if(d){ if(!d.dataset.sure){ d.dataset.sure='1'; d.textContent='Zeker?'; d.classList.add('danger'); hint('Tik nog een keer op "Zeker?" om '+u.naam+' te verwijderen.'); setTimeout(()=>{ if(d.isConnected){ delete d.dataset.sure; d.textContent='🗑'; d.classList.remove('danger'); } },15000); return; }
+  const d=e.target.closest('[data-udel]'); if(d){ if(!(await vraagJa('Weet je het zeker? '+u.naam+' kan daarna niet meer inloggen. Ingevulde formulieren blijven bewaard.','Verwijderen'))) return;
     try{ await db.doc('gebruikers/'+u.id).delete(); usersCache=usersCache.filter(x=>x.id!==u.id); usrRender(); say(u.naam+' is verwijderd.'); }catch(err){ hint('Verwijderen mislukt ('+(err.code||err.message)+').'); } } });
 
 /* buiten: aandachtspunt en afspraak van de gekozen woning */
@@ -2229,11 +2306,11 @@ $('#savedList').addEventListener('click',async e=>{ const p=e.target.closest('[d
 (function(){ const ids=['drawer','adrDrawer','usrDrawer','fbDrawer','prDrawer']; const sync=()=>{ document.body.classList.toggle('paneel-open',ids.some(i=>{ const d=document.getElementById(i); return d&&!d.hidden; })); document.body.classList.toggle('paneel-form',!$('#drawer').hidden); document.body.classList.toggle('paneel-usr',!$('#usrDrawer').hidden); document.body.classList.toggle('paneel-adr',!$('#adrDrawer').hidden); document.body.classList.toggle('paneel-fb',!$('#fbDrawer').hidden); document.body.classList.toggle('paneel-pr',!$('#prDrawer').hidden); if($('#adrDrawer').hidden) document.body.classList.remove('adr-focus'); }; const mo=new MutationObserver(sync); ids.forEach(i=>{ const d=document.getElementById(i); if(d) mo.observe(d,{attributes:true,attributeFilter:['hidden']}); }); sync(); })();
 
 /* ---------- formulieren bouwen (vragenlijsten maken, inlezen, bewerken, koppelen) ---------- */
-let fb=null; const FB_T={tekst:'Kort antwoord',lang:'Lange tekst',janee:'Ja / Nee / NVT',keuze:'Eén keuze',meerkeuze:'Meerdere keuzes',getal:'Getal',datum:'Datum'};
+let fb=null; const FB_T={tekst:'Kort antwoord',lang:'Lange tekst',janee:'Ja / Nee / NVT',keuze:'Eén keuze',meerkeuze:'Meerdere keuzes',getal:'Getal',datum:'Datum',ruimtes:'Lijst per ruimte (radiatoren)'};
 function fbMsg(t,c){ const m=$('#fbMsg'); if(!m) return; m.textContent=t||''; m.style.color=c==='bad'?'var(--bad)':c==='ok'?'var(--ok)':''; }
 function fbGekoppeld(id){ return alList.filter(L=>L.vragenlijst&&L.vragenlijst.id===id).map(L=>L.naam); }
 function fbRender(){ const box=$('#fbBody'); if(!box) return;
-  if(!fb){ box.innerHTML=`<div class="fbtop"><button class="btn primary" type="button" id="fbNew">＋ Nieuwe vragenlijst</button><label class="btn" id="fbUpLbl">⬆ Formulier inlezen (Word, PDF, foto)<input type="file" id="fbFile" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" style="display:none"></label></div><p class="vlmsg" id="fbMsg"></p>
+  if(!fb){ box.innerHTML=`<div class="fbtop"><button class="btn primary" type="button" id="fbNew">＋ Nieuwe vragenlijst</button><button class="btn" type="button" id="fbRad">＋ Radiatorenlijst</button><label class="btn" id="fbUpLbl">⬆ Formulier inlezen (Word, PDF, foto)<input type="file" id="fbFile" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" style="display:none"></label></div><p class="vlmsg" id="fbMsg"></p>
     <ul class="saved">${vlList.length?vlList.slice().sort((a,b)=>String(a.naam).localeCompare(String(b.naam),'nl')).map(t=>{ const g=fbGekoppeld(t.id); return `<li><div class="t"><b>${esc(t.naam)}</b><span>${t.aantal||vlCount(t.secties)} vragen${g.length?' · gekoppeld aan '+esc(g.join(', ')):''}</span></div><button class="btn" type="button" data-fbedit="${esc(t.id)}">Bewerken</button><button class="aldel" type="button" data-fbdel="${esc(t.id)}" aria-label="Vragenlijst verwijderen">🗑</button></li>`; }).join(''):'<li class="empty">Nog geen vragenlijsten. Maak er een of lees een formulier in.</li>'}</ul>`;
     return; }
   const projOpts='<option value="">— Niet aan een project koppelen —</option>'+alList.map(L=>`<option value="${esc(L.id)}"${fb.proj===L.id?' selected':''}>${L.projectnummer?esc(L.projectnummer)+' · ':''}${esc(L.naam)}</option>`).join('');
@@ -2242,6 +2319,7 @@ function fbRender(){ const box=$('#fbBody'); if(!box) return;
       ${sc.vragen.map((q,qi)=>`<div class="fbq"><div class="r"><input data-fbq="${si}.${qi}" data-k="vraag" value="${esc(q.vraag)}" placeholder="Vraag" aria-label="Vraag"><select data-fbq="${si}.${qi}" data-k="type" aria-label="Soort antwoord">${Object.entries(FB_T).map(([v,l])=>`<option value="${v}"${q.type===v?' selected':''}>${l}</option>`).join('')}</select>
         <button class="btn ghost mini" type="button" data-fbup="${si}.${qi}" aria-label="Vraag omhoog">↑</button><button class="btn ghost mini" type="button" data-fbdown="${si}.${qi}" aria-label="Vraag omlaag">↓</button><button class="aldel" type="button" data-fbqdel="${si}.${qi}" aria-label="Vraag verwijderen">🗑</button></div>
         ${q.type==='keuze'||q.type==='meerkeuze'?`<textarea data-fbq="${si}.${qi}" data-k="opties" placeholder="Keuzes, één per regel" aria-label="Keuzes">${esc((q.opties||[]).join('\n'))}</textarea>`:''}
+        ${q.type==='ruimtes'?`<div class="f"><label>Wat neem je op?</label><input data-fbq="${si}.${qi}" data-k="item" value="${esc(q.item||'')}" placeholder="Bijv. Radiator"></div><div class="grid"><div class="f"><label>Ruimtes (één per regel)</label><textarea rows="8" data-fbq="${si}.${qi}" data-k="ruimtes">${esc((q.ruimtes||[]).join('\n'))}</textarea></div><div class="f"><label>Types (één per regel)</label><textarea rows="8" data-fbq="${si}.${qi}" data-k="opties">${esc((q.opties||[]).join('\n'))}</textarea></div></div><div class="f"><label>Invulvelden (één per regel, eenheid tussen haakjes)</label><textarea rows="4" data-fbq="${si}.${qi}" data-k="velden">${esc((q.velden||[]).join('\n'))}</textarea></div><small style="color:var(--muted)">Opmerking en foto's zitten er altijd bij.</small>`:''}
         ${q.type==='getal'?`<input data-fbq="${si}.${qi}" data-k="eenheid" value="${esc(q.eenheid||'')}" placeholder="Eenheid (bijv. mm, m², jaar)" aria-label="Eenheid" style="max-width:220px">`:''}</div>`).join('')}
       <button class="btn ghost" type="button" data-fbqadd="${si}">＋ Vraag</button></div>`).join('')}
     <button class="btn" type="button" id="fbSecAdd">＋ Onderdeel</button>
@@ -2254,13 +2332,14 @@ const fbIdx=v=>v.split('.').map(Number);
 $('#fbBody').addEventListener('input',e=>{ if(!fb) return; const t=e.target;
   if(t.id==='fbNaam'){ fb.naam=t.value; return; } if(t.dataset.fbst!==undefined){ fb.secties[+t.dataset.fbst].titel=t.value; return; }
   if(t.dataset.fbq){ const [si,qi]=fbIdx(t.dataset.fbq), q=fb.secties[si].vragen[qi], k=t.dataset.k;
-    if(k==='opties') q.opties=t.value.split('\n').map(x=>x.trim()).filter(Boolean); else if(k!=='type') q[k]=t.value; } });
+    if(k==='opties'||k==='ruimtes'||k==='velden') q[k]=t.value.split('\n').map(x=>x.trim()).filter(Boolean); else if(k!=='type') q[k]=t.value; } });
 $('#fbBody').addEventListener('change',async e=>{ const t=e.target;
   if(t.id==='fbFile'&&t.files&&t.files[0]){ const f=t.files[0]; t.value=''; await fbImport(f); return; }
   if(!fb) return; if(t.id==='fbProj'){ fb.proj=t.value; return; }
-  if(t.dataset.fbq&&t.dataset.k==='type'){ const [si,qi]=fbIdx(t.dataset.fbq); const q=fb.secties[si].vragen[qi]; q.type=t.value; if(q.type!=='keuze'&&q.type!=='meerkeuze') q.opties=[]; fbRender(); } });
+  if(t.dataset.fbq&&t.dataset.k==='type'){ const [si,qi]=fbIdx(t.dataset.fbq); const q=fb.secties[si].vragen[qi]; q.type=t.value; if(q.type!=='keuze'&&q.type!=='meerkeuze') q.opties=[]; if(q.type==='ruimtes'){ Object.assign(q,JSON.parse(JSON.stringify(RL_DEF))); if(!q.vraag) q.vraag='Radiatoren'; } fbRender(); } });
 $('#fbBody').addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b) return; const d=b.dataset;
   if(b.id==='fbNew'){ fbEdit(null); setTimeout(()=>{ try{ $('#fbNaam').focus(); }catch(x){} },50); return; }
+  if(b.id==='fbRad'){ fbEdit({naam:'Opname radiatoren',secties:[{titel:'Radiatoren',vragen:[{vraag:'Radiatoren',type:'ruimtes',eenheid:'',...RL_DEF}]}]}); const L=alList.find(x=>x.id===fb.proj); if(L&&L.vragenlijst){ fb.proj=''; fbRender(); } return; }
   if(d.fbedit){ const t=vlList.find(x=>x.id===d.fbedit); if(t) fbEdit(t); return; }
   if(d.fbdel){ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Verwijderen?'; b.classList.add('danger'); hint('Tik nog een keer om deze vragenlijst te verwijderen. Formulieren die hem al gebruiken houden hun vragen en antwoorden.'); setTimeout(()=>{ if(b.isConnected){ delete b.dataset.sure; b.textContent='🗑'; b.classList.remove('danger'); } },15000); return; }
     try{ if(db) await db.doc('vragenlijsten/'+d.fbdel).delete(); vlList=vlList.filter(x=>x.id!==d.fbdel); vlFillSel(); try{ alFillVl(); }catch(x){} fbRender(); say('Vragenlijst verwijderd.'); }catch(err){ hint('Verwijderen mislukt ('+(err.code||err.message)+').'); } return; }
@@ -2276,7 +2355,7 @@ $('#fbBody').addEventListener('click',async e=>{ const b=e.target.closest('butto
 async function fbSave(){ const naam=String(fb.naam||'').trim(); if(!naam){ fbMsg('Geef de vragenlijst een naam.','bad'); $('#fbNaam').focus(); return; }
   let used=new Set(); fb.secties.forEach(sc=>sc.vragen.forEach(q=>{ if(q.id) used.add(q.id); })); let n=0; const nid=()=>{ let id; do{ id='q'+(++n); }while(used.has(id)); used.add(id); return id; };
   let omgezet=0; const secs=[]; for(const sc of fb.secties){ const vr=[]; for(const q of sc.vragen){ const vraag=String(q.vraag||'').trim(); if(!vraag) continue; let type=VL_T.includes(q.type)?q.type:'tekst'; let opties=(q.opties||[]).map(o=>String(o).trim()).filter(Boolean);
-      if((type==='keuze'||type==='meerkeuze')&&opties.length<2){ type='tekst'; opties=[]; omgezet++; } if(type!=='keuze'&&type!=='meerkeuze') opties=[]; vr.push({id:q.id||nid(),vraag,type,opties,eenheid:type==='getal'?String(q.eenheid||'').trim():''}); }
+      if((type==='keuze'||type==='meerkeuze')&&opties.length<2){ type='tekst'; opties=[]; omgezet++; } if(type!=='keuze'&&type!=='meerkeuze'&&type!=='ruimtes') opties=[]; vr.push({id:q.id||nid(),vraag,type,opties,eenheid:type==='getal'?String(q.eenheid||'').trim():'',...(type==='ruimtes'?{item:String(q.item||'').trim()||'Onderdeel',ruimtes:(q.ruimtes||[]).length?q.ruimtes:['Algemeen'],velden:q.velden||[]}:{})}); }
     if(vr.length) secs.push({titel:String(sc.titel||'').trim()||'Algemeen',vragen:vr}); }
   if(!vlCount(secs)){ fbMsg('Voeg minstens één vraag toe.','bad'); return; }
   const id=fb.id||('vl'+uid()); const t={naam,bron:fb.bron||'handmatig',secties:secs,aantal:vlCount(secs),createdAt:fb.createdAt||Date.now(),updatedAt:Date.now()};
@@ -2445,7 +2524,7 @@ cIdb.get(CK).then(v=>{ if(!v||!v.c) return; const lt=+(localStorage.getItem(CK+'
 try{ const c=JSON.parse(localStorage.getItem(CK)||'null'); if(c&&typeof c==='object'){ S=Object.assign(blank(c.soort||'opname'),c); dirty=true; say('Concept van dit apparaat hersteld.'); } }catch(e){}
 fillFields(); try{ afBanner(); }catch(e){} requestAnimationFrame(()=>sigs.forEach(s=>s.size()));
 if(window.claude&&claude.use){
-  claude.use('db').then(d=>{ db=d; if(d){ vlLoadList(); alLoad(); alLoadForms(); bfLoad(); } lockInit(); if(!d){ setTimeout(()=>hint('Let op: geen verbinding met de opslag. Wijzigingen worden NIET bewaard.'),1500); $('#btnSave').disabled=true; $('#btnSave').title='Opslaan niet beschikbaar in deze weergave'; } });
+  claude.use('db').then(d=>{ db=d; if(d){ vlLoadList(); alLoad(); alLoadForms(); bfLoad(); alLive(); } lockInit(); if(!d){ setTimeout(()=>hint('Let op: geen verbinding met de opslag. Wijzigingen worden NIET bewaard.'),1500); $('#btnSave').disabled=true; $('#btnSave').title='Opslaan niet beschikbaar in deze weergave'; } });
   claude.use('sample').then(s=>{ if(s){ sample=s; $('#btnTidy').hidden=false; } });
   claude.use('downloads').then(d=>{ downloads=d; if(!d) $('#btnPdf').disabled=true; });
   claude.use('assets').then(a=>{ assetsCap=a; bfRenderAll(); }).catch(()=>{});
@@ -2511,7 +2590,7 @@ function afAlarm(){
 setInterval(afAlarm,30000); setTimeout(afAlarm,2500);
 
 /* nieuwe versie op de site? dan een knop om te vernieuwen (alleen in de GitHub-versie) */
-const APPVER='20261222212150';
+const APPVER='202612212200';
 async function versieCheck(){
   try{
     if(APPVER.startsWith('__')||!/^https?:/.test(location.protocol)) return;
