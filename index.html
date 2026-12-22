@@ -1201,8 +1201,8 @@ let listCache=[], filt=''; const sel=new Set();
 const FGRP_KEY='dlb-oo-fgrp-dicht'; const fgDicht=new Set((()=>{ try{ return JSON.parse(localStorage.getItem(FGRP_KEY)||'[]'); }catch(e){ return []; } })());
 function fgKey(m){ return String(m.projectnummer||'')+'|'+String(m.projectnaam||''); }
 function fgNaam(m){ return [m.projectnummer,m.projectnaam].filter(Boolean).join(' · ')||'Zonder project'; }
-function vulStat(m){ const L=m.vragenlijst; if(!L||!Array.isArray(L.secties)) return {n:0,t:0,ok:false}; const all=L.secties.flatMap(s=>s.vragen||[]); const a=m.antwoorden||{}; const n=all.filter(q=>filled(a[(L.id||'')+':'+q.id])).length; return {n,t:all.length,ok:all.length>0&&n===all.length}; }
-function vulTxt(m){ const v=vulStat(m), f=m.photoCount||0; return `<div class="vulg${v.ok?' ok':''}" style="font-size:13px;color:${v.ok?'var(--ok)':'var(--muted)'};margin-top:2px">${v.t?(v.ok?'✓ Volledig ingevuld':v.n+' van '+v.t+' vragen ingevuld'):'Geen vragenlijst'} · 📷 ${f} foto${f===1?'':"'s"}</div>`; }
+function vulStat(m){ const L=m.vragenlijst; if(!L||!Array.isArray(L.secties)) return {n:0,t:0,ok:false}; const all=L.secties.flatMap(s=>s.vragen||[]); const a=m.antwoorden||{}; let n=0,t=0; all.forEach(q=>{ const k=(L.id||'')+':'+q.id; if(q.type==='ruimtes'){ const v=rlVal(m,k), rs=rlRooms(q,v); t+=rs.length; n+=rs.filter(r=>v.geen.includes(r)||v.items.some(x=>x.ruimte===r)).length; } else { t++; if(filled(a[k])) n++; } }); return {n,t,ok:t>0&&n===t}; }
+function vulTxt(m){ const v=vulStat(m), f=m.photoCount||0; return `<div class="vulg${v.ok?' ok':''}" style="font-size:13px;color:${v.ok?'var(--ok)':'var(--muted)'};margin-top:2px">${v.t?(v.ok?'✓ Volledig ingevuld':v.n+' van '+v.t+' ingevuld'):'Geen vragenlijst'} · 📷 ${f} foto${f===1?'':"'s"}</div>`; }
 function visFormIds(){ const q=String($('#zoek').value||'').trim().toLowerCase(), pk=$('#fProj')?$('#fProj').value:''; return listCache.filter(m=>(!filt||(m.soort||'opname')===filt)&&(!pk||fgKey(m)===pk)&&(!q||[adrOf(m),m.projectnummer,m.projectnaam,m.opdrachtgever,m.postcode,m.plaats,m.bewoner].join(' ').toLowerCase().includes(q))).map(m=>m._id); }
 function renderList(){
   const ul=$('#savedList');
@@ -1496,7 +1496,7 @@ async function projectXlsx(L){ await loadExcelJS(); try{ await alLoadForms(); }c
   const logoId=wb.addImage({base64:document.getElementById('logo').src,extension:'jpeg'});
   const titel=[L.projectnummer,L.naam].filter(Boolean).join(' · ');
   const rand={top:{style:'thin',color:{argb:C.grijs}},bottom:{style:'thin',color:{argb:C.grijs}},left:{style:'thin',color:{argb:C.grijs}},right:{style:'thin',color:{argb:C.grijs}}};
-  function blad(naam,sub,cols){ const ws=wb.addWorksheet(naam,{views:[{showGridLines:false}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.6,header:.2,footer:.3}},headerFooter:{oddFooter:'&L&8De Laat Bouwbegeleiding&C&8'+titel.replace(/&/g,'&&')+'&R&8Pagina &P van &N'}});
+  function blad(naam,sub,cols){ const ws=wb.addWorksheet(naam,{views:[{showGridLines:false}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.6,header:.2,footer:.3}},headerFooter:{oddFooter:'&L&8De Laat Bouwbegeleiding&C&8 '+titel.replace(/&/g,'&&')+'&R&8Pagina &P van &N'}});
     ws.columns=cols.map(c=>({width:c.w}));
     ws.getRow(1).height=42; ws.addImage(logoId,{tl:{col:0,row:0.15},ext:{width:170,height:57}});
     const n=cols.length, last=String.fromCharCode(64+Math.min(n,26));
@@ -1524,6 +1524,40 @@ async function projectXlsx(L){ await loadExcelJS(); try{ await alLoadForms(); }c
   rijen(ws,HR+1,data,{kleur:(row,j)=>{ const a=adressen[j]; if(a.signaal&&a.signaal.n){ const r=a.signaal.n==='rood'; [iA,iA+1].forEach(i=>{ const c=row.getCell(i); c.fill={type:'pattern',pattern:'solid',fgColor:{argb:r?C.roodL:C.oranjeL}}; c.font={size:10,bold:i===iA,color:{argb:r?C.rood:C.oranje}}; }); }
     if(a.klaar){ const c=row.getCell(6); c.font={size:10,bold:true,color:{argb:C.groenD}}; } const po=row.getCell(iA+3); if(po.value) po.font={size:10,bold:true,color:{argb:C.rood}}; }});
   ws.views=[{state:'frozen',ySplit:HR,xSplit:1,showGridLines:false}]; ws.autoFilter={from:{row:HR,column:1},to:{row:HR+Math.max(1,data.length),column:H.length}};
+  /* Radiatoren (vraagtype "lijst per ruimte"): per woning een rij met alle ruimtes, afwijkingen er direct onder */
+  { const rijenR=[]; adressen.forEach(a=>{ let iets=false; ['opname','oplevering'].forEach(sk=>{ const m=laatst(a,sk); if(!m||!m.vragenlijst) return; (m.vragenlijst.secties||[]).flatMap(x=>x.vragen||[]).filter(q=>q.type==='ruimtes').forEach(q=>{ iets=true; rijenR.push({a,sk,m,q,item:q.item||'Onderdeel',v:rlVal(m,m.vragenlijst.id+':'+q.id)}); }); }); if(!iets) rijenR.push({a,leeg:true,m:laatst(a,'opname')||laatst(a,'oplevering')}); });
+    const items=[...new Set(rijenR.filter(r=>!r.leeg).map(r=>r.item))];
+    const maat=(q,r)=>{ const vs=(q.velden||[]).map(rlVeld), w=vs.map((f,i)=>String((r.v||[])[i]||'').trim()); if(!w.some(Boolean)) return ''; const e=vs.length?vs[0].e:''; return vs.length>1&&e&&vs.every(f=>f.e===e)?w.map(x=>x||'?').join(' × ')+' '+e:vs.map((f,i)=>w[i]?f.n+' '+w[i]+(f.e?' '+f.e:''):'').filter(Boolean).join(', '); };
+    const oms=(q,r)=>[r.type,maat(q,r)].filter(Boolean).join(' · ')||'niet ingevuld';
+    for(const item of items){ const itk=item.toLowerCase(), mv=item==='Radiator'?'Radiatoren':item, R=rijenR.filter(r=>r.item===item), aantalSoort=new Set(R.map(r=>r.sk)).size;
+      const kamers=[]; R.forEach(r=>rlRooms(r.q,r.v).forEach(k=>{ if(!kamers.includes(k)) kamers.push(k); }));
+      const in1=(r,k)=>{ const rs=r.v.items.filter(x=>x.ruimte===k); if(rs.length) return rs.map(x=>oms(r.q,x)).sort().join('\n'); return r.v.geen.includes(k)?'geen':(r.q.ruimtes||[]).includes(k)||r.v.extra.includes(k)?null:undefined; };
+      const norm=new Map(); kamers.forEach(k=>['opname','oplevering'].forEach(sk=>{ const n=new Map(); R.filter(r=>r.sk===sk).forEach(r=>{ const w=in1(r,k); if(w&&!w.includes('niet ingevuld')&&!w.includes('?')) n.set(w,(n.get(w)||0)+1); }); const o=[...n.entries()].sort((x,y)=>y[1]-x[1]); if(o.length&&o[0][1]>=2&&(!o[1]||o[0][1]>o[1][1])) norm.set(sk+'|'+k,o[0][0]); }));
+      const een=w=>w==='geen'?'geen '+itk:w.replace(/\n/g,' + ');
+      const nK=3+kamers.length; const wr=blad(mv,sub,[{w:26},{w:12},{w:9},...kamers.map(()=>({w:21}))]);
+      const uit=wr.getCell('A4'); uit.value='Per woning staan de afwijkingen er direct onder. Afwijking = anders dan wat in de meeste woningen in die ruimte zit, een opmerking, een ontbrekend gegeven of een open punt. Oranje vak = wijkt af.'; uit.font={size:9,italic:true,color:{argb:'FF666666'}}; wr.mergeCells(4,1,4,nK); uit.alignment={wrapText:true,vertical:'middle'}; wr.getRow(4).height=26;
+      kop(wr,5,['Woning','Soort','Aantal',...kamers]); let y=6;
+      ['opname','oplevering'].filter(sk=>kamers.some(k=>norm.has(sk+'|'+k))).forEach(sk=>{ const row=wr.getRow(y++); ['Meest voorkomend',aantalSoort>1?LABEL[sk]:'','',...kamers.map(k=>{ const w=norm.get(sk+'|'+k); return w?(w==='geen'?'geen '+itk:w):'—'; })].forEach((v,i)=>{ const c=row.getCell(i+1); c.value=v; c.border=rand; c.font={size:10,bold:true,color:{argb:C.ink}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE3F1D6'}}; c.alignment={wrapText:true,vertical:'top'}; }); });
+      const vast=y-1; const lijst=[];
+      rijenR.filter(r=>r.leeg||r.item===item).forEach(r=>{ const adr=adrOf(r.a), row=wr.getRow(y);
+        const zet=(i,v,kl,vet,bg)=>{ const c=row.getCell(i); c.value=v; c.border=rand; c.alignment={wrapText:true,vertical:'top'}; c.font={size:10,bold:!!vet,color:{argb:kl||C.ink}}; if(bg) c.fill={type:'pattern',pattern:'solid',fgColor:{argb:bg}}; };
+        if(r.leeg){ zet(1,adr,null,true); wr.mergeCells(y,2,y,nK); zet(2,r.m?'Wel een formulier, maar zonder '+itk+'lijst':'Nog geen opname gedaan','FF888888'); y++; return; }
+        zet(1,adr,null,true); zet(2,LABEL[r.sk]); zet(3,r.v.items.length); const afw=[], open=[];
+        let hoog=1; kamers.forEach((k,i)=>{ const w=in1(r,k), nm=norm.get(r.sk+'|'+k); let wijkt=false;
+          if(w===undefined){ zet(4+i,'—','FFAAAAAA'); return; } if(w===null){ open.push(k); zet(4+i,'nog opnemen','FF888888'); return; }
+          if(!nm&&w!=='geen'&&r.v.extra.includes(k)&&R.filter(x=>x.sk===r.sk).length>1){ wijkt=true; afw.push(k+': extra ruimte met '+een(w)); }
+          if(nm&&w!==nm&&!w.includes('niet ingevuld')&&!w.includes('?')){ wijkt=true; afw.push(k+': '+een(w)+' in plaats van '+een(nm)); }
+          r.v.items.filter(x=>x.ruimte===k).forEach((x,j,al)=>{ const nr=al.length>1?' '+(j+1):''; const mist=[(r.q.opties||[]).length&&!x.type?'type':'',...(r.q.velden||[]).map(rlVeld).map((f,z)=>String((x.v||[])[z]||'').trim()?'':f.n.toLowerCase())].filter(Boolean); if(mist.length){ wijkt=true; afw.push(k+nr+': '+mist.join(' en ')+' niet ingevuld'); } if(String(x.opm||'').trim()){ wijkt=true; afw.push(k+nr+': '+String(x.opm).trim()); } });
+          hoog=Math.max(hoog,w.split('\n').reduce((t,l)=>t+Math.ceil(l.length/21),0)); zet(4+i,w==='geen'?'geen '+itk:w,wijkt?C.oranje:w==='geen'?'FF888888':null,wijkt,wijkt?C.oranjeL:null); });
+        (r.m.punten||[]).filter(p=>String(p.oms||'').trim()&&p.status!=='gereed').forEach(p=>afw.push('Open punt: '+String(p.oms).trim()));
+        row.height=Math.max(18,hoog*14+4); y++;
+        const o=wr.getRow(y); wr.mergeCells(y,1,y,nK); const c=o.getCell(1); const rg=afw.map(t=>'•  '+t); if(open.length) rg.push('•  Nog op te nemen: '+open.join(', '));
+        c.value=afw.length||open.length?(afw.length?'⚠ '+afw.length+' afwijking'+(afw.length===1?'':'en'):'Nog niet compleet')+'\n'+rg.join('\n'):'✓ Geen afwijkingen'; c.alignment={wrapText:true,vertical:'top',indent:1}; c.font={size:10,color:{argb:afw.length?C.oranje:open.length?'FF666666':C.groenD}}; c.border={...rand,bottom:{style:'medium',color:{argb:'FF9A9A9A'}}}; if(afw.length) c.fill={type:'pattern',pattern:'solid',fgColor:{argb:C.oranjeL}};
+        const br=47+21*kamers.length; o.height=c.value.split('\n').reduce((t,l)=>t+Math.ceil(l.length/br),0)*14+4; y++;
+        const vs=r.q.velden||[]; kamers.forEach(k=>r.v.items.filter(x=>x.ruimte===k).forEach(x=>{ const f=(r.m.fotoVr||[]).filter(z=>z&&z.k==='rad:'+x.id).length; const w=vs.map((_,z)=>{ const t=String((x.v||[])[z]||'').trim(), g=Number(t.replace(',','.')); return t&&!isNaN(g)?g:t; }); lijst.push({r:[adr,LABEL[r.sk],k,x.type||'',...w,x.opm||'',f||''],w}); })); });
+      wr.views=[{state:'frozen',ySplit:vast,xSplit:1,showGridLines:false}]; wr.pageSetup.printTitlesRow='5:5';
+      const vs=(R[0]&&R[0].q.velden)||[]; if(lijst.length&&R.every(r=>JSON.stringify(r.q.velden||[])===JSON.stringify(vs))){ const kp=['Woning','Soort','Ruimte','Type',...vs,'Opmerking',"Foto's"]; const wl=blad(mv+' lijst',sub,[{w:26},{w:12},{w:18},{w:10},...vs.map(()=>({w:13})),{w:40},{w:9}]); kop(wl,5,kp); rijen(wl,6,lijst.map(x=>x.r)); wl.views=[{state:'frozen',ySplit:5,xSplit:1,showGridLines:false}]; wl.autoFilter={from:{row:5,column:1},to:{row:5+lijst.length,column:kp.length}}; }
+    } }
   /* 2. Bevindingen */
   const wb2=blad('Bevindingen',sub,[{w:26},{w:12},{w:15},{w:60},{w:16},{w:13},{w:10},{w:20}]);
   const B=[]; adressen.forEach(a=>{ if(a.signaal&&a.signaal.n) B.push([adrOf(a),'',a.signaal.n==='rood'?'🔴 Probleem':'🟠 Let op',a.signaal.t||'(geen toelichting)','','','Open',a.signaal.op?dt(a.signaal.op):'']);
@@ -2306,7 +2340,7 @@ $('#daOk').addEventListener('click',async()=>{ const msg=$('#daMsg'); const L=al
 $('#btnZipAlles').addEventListener('click',()=>{ const ids=visFormIds(); if(!ids.length){ hint('Er zijn nog geen formulieren om te downloaden.'); return; } sel.clear(); ids.forEach(id=>sel.add(id)); syncSel(); $('#btnZip').click(); });
 $('#savedList').addEventListener('click',async e=>{ const x=e.target.closest('[data-fxls]'); if(!x) return; e.stopPropagation(); const k=x.dataset.fxls; const forms=listCache.filter(m=>fgKey(m)===k); if(!forms.length) return;
   if(!downloads){ say('Downloaden is in deze weergave niet beschikbaar.'); return; }
-  x.disabled=true; try{ const a=alList.find(a=>fgKey({projectnummer:a.projectnummer,projectnaam:a.naam})===k);
+  x.disabled=true; try{ const f0=forms[0], pn=String(f0.projectnummer||'').trim(); const a=alList.find(a=>fgKey({projectnummer:a.projectnummer,projectnaam:a.naam})===k)||(pn&&alList.find(a=>String(a.projectnummer||'').trim()===pn))||alList.find(a=>(a.adressen||[]).some(z=>alKey(z)===alKey(f0)));
     if(a){ if(!window.ExcelJS) await loadExcelJS(); const blob=await projectXlsx(a); const fn=('Projectrapport '+[a.projectnummer,a.naam].filter(Boolean).join(' ')+' '+today()).replace(/[\\/:*?"<>|]/g,'').replace(/\s+/g,' ').trim()+'.xlsx'; await downloads.save({filename:fn,data:blob}); say('Projectrapport klaar: '+fn); }
     else { if(!window.XLSX){ say('Excel-module niet geladen. Herlaad de pagina.'); return; } await downloads.save({filename:('Overzicht '+fgNaam(forms[0])+' '+stamp()).replace(/[\\/:*?"<>|]/g,'')+'.xlsx',data:overzichtXlsx(forms)}); say('Excel met '+forms.length+' '+(forms.length===1?'regel':'regels')+' klaar.'); }
   }catch(err){ hint('Excel maken mislukt ('+(err.code||err.message)+').'); } finally{ x.disabled=false; } });
@@ -2604,7 +2638,7 @@ function afAlarm(){
 setInterval(afAlarm,30000); setTimeout(afAlarm,2500);
 
 /* nieuwe versie op de site? dan een knop om te vernieuwen (alleen in de GitHub-versie) */
-const APPVER='202612222133';
+const APPVER='202612222137';
 async function versieCheck(){
   try{
     if(APPVER.startsWith('__')||!/^https?:/.test(location.protocol)) return;
