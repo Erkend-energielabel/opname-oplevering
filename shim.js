@@ -12,21 +12,33 @@
   ready.catch(function(e){ console.error(e); setTimeout(function(){ try{ var m=document.getElementById('msg'); if(m){ m.textContent='⚠ Geen verbinding met de opslag: '+(e.message||e); m.classList.add('hint'); } }catch(_){} }, 1500); });
   var clean = function(d){ return JSON.parse(JSON.stringify(d === undefined ? null : d)); };
   var err = function(e){ var c = (e && e.code) || ''; if (/permission-denied/.test(c)) c = 'permission_denied'; return { code: c || 'upstream_error', message: (e && e.message) || String(e) }; };
+  // Schrijven of lezen mag nooit eindeloos blijven hangen: na een halve minuut een duidelijke fout.
+  var run = function(f, ms, schrijf){ if (schrijf && navigator.onLine === false) return Promise.reject({ code: 'offline', message: 'Geen internet' });
+    var t; return Promise.race([f(), new Promise(function(_, no){ t = setTimeout(function(){ no({ code: 'geen_reactie', message: 'De opslag reageert niet' }); }, ms); })]).finally(function(){ clearTimeout(t); }); };
+  // Per collectie één doorlopende verbinding: daarna komen alleen wijzigingen binnen, in plaats van steeds alles opnieuw te lezen (scheelt de daglimiet).
+  var LIVE = { adreslijsten: 1, formulieren: 1, vragenlijsten: 1, gebruikers: 1, bestanden: 1 }, live = {}, subs = {};
+  function liveVan(fs, n){ if (live[n]) return live[n]; var L = live[n] = { docs: null }; subs[n] = subs[n] || [];
+    L.eerste = new Promise(function(ok, no){ fs.collection(n).onSnapshot({ includeMetadataChanges: true }, function(s){
+      if (!L.docs && s.metadata.fromCache) return; var was = L.docs, nieuw = !was || s.docChanges().length > 0; L.docs = s.docs; ok(); if (nieuw) subs[n].forEach(function(x){ x.ok({ docs: s.docs.map(function(d){ return { id: d.id, exists: d.exists, data: function(){ return d.data(); } }; }) }); });
+    }, function(e){ if (live[n] === L) live[n] = null; no(e); subs[n].forEach(function(x){ if (x.fout) x.fout(err(e)); }); }); }); L.eerste.catch(function(){}); return L; }
   function makeDb(fs){
     var snapOf = function(d){ return { id: d.id, exists: d.exists, data: function(){ return d.data(); } }; };
     var docApi = function(path){ var r = fs.doc(path); return {
-      get: async function(){ try{ return snapOf(await r.get()); }catch(e){ throw err(e); } },
-      set: async function(d){ try{ await r.set(clean(d)); }catch(e){ throw err(e); } },
-      update: async function(d){ try{ await r.update(clean(d)); }catch(e){ if (e && e.code === 'not-found') { try{ await r.set(clean(d), { merge: true }); return; }catch(e2){ throw err(e2); } } throw err(e); } },
-      delete: async function(){ try{ await r.delete(); }catch(e){ throw err(e); } }
+      get: async function(){ try{ return snapOf(await run(function(){ return r.get(); }, 15000)); }catch(e){ throw err(e); } },
+      set: async function(d){ try{ await run(function(){ return r.set(clean(d)); }, 30000, true); }catch(e){ throw err(e); } },
+      update: async function(d){ try{ await run(function(){ return r.update(clean(d)); }, 30000, true); }catch(e){ if (e && e.code === 'not-found') { try{ await run(function(){ return r.set(clean(d), { merge: true }); }, 30000, true); return; }catch(e2){ throw err(e2); } } throw err(e); } },
+      delete: async function(){ try{ await run(function(){ return r.delete(); }, 30000, true); }catch(e){ throw err(e); } }
     }; };
-    var coll = function(name){ var q = fs.collection(name); var c = {
-      orderBy: function(f, dir){ q = q.orderBy(f, dir || 'asc'); return c; },
-      limit: function(n){ q = q.limit(n); return c; },
-      where: function(f, op, v){ q = q.where(f, op, v); return c; },
+    var coll = function(name){ var q = fs.collection(name), sort = null, max = 0, waar = false; var c = {
+      orderBy: function(f, dir){ q = q.orderBy(f, dir || 'asc'); sort = [f, dir === 'desc' ? -1 : 1]; return c; },
+      limit: function(n){ if (n <= 10000) q = q.limit(n); max = n; return c; },
+      where: function(f, op, v){ q = q.where(f, op, v); waar = true; return c; },
       doc: function(id){ return docApi(name + '/' + id); },
-      get: async function(){ try{ var s = await q.get(); return { docs: s.docs.map(snapOf) }; }catch(e){ throw err(e); } },
-      onSnapshot: function(ok, fout){ return q.onSnapshot(function(s){ ok({ docs: s.docs.map(snapOf) }); }, function(e){ if (fout) fout(err(e)); }); }
+      get: async function(){ try{ if (LIVE[name] && !waar) { var L = liveVan(fs, name); await run(function(){ return L.eerste; }, 15000); var ds = L.docs.map(snapOf);
+          if (sort) ds = ds.map(function(d){ return [d.data()[sort[0]], d]; }).filter(function(x){ return x[0] !== undefined; }).sort(function(a, b){ return (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0) * sort[1]; }).map(function(x){ return x[1]; });
+          return { docs: max ? ds.slice(0, max) : ds }; }
+        var s = await run(function(){ return q.get(); }, 30000); return { docs: s.docs.map(snapOf) }; }catch(e){ throw err(e); } },
+      onSnapshot: function(ok, fout){ if (LIVE[name] && !waar) { var x = { ok: ok, fout: fout }; liveVan(fs, name); subs[name].push(x); return function(){ subs[name] = subs[name].filter(function(y){ return y !== x; }); }; } return q.onSnapshot(function(s){ ok({ docs: s.docs.map(snapOf) }); }, function(e){ if (fout) fout(err(e)); }); }
     }; return c; };
     return { doc: docApi, collection: coll };
   }
